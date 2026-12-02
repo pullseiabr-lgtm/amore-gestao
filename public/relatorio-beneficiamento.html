@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="robots" content="noindex,nofollow" />
+<title>Relatório Diário do Beneficiamento — Amore</title>
+<style>
+:root{--vinho:#8B1212;--bg:#faf7f6;--card:#fff;--text:#1c1517;--muted:#6f656a;--border:#ece4e5;--ok:#15803D;--warn:#B45309;--bad:#B91C1C;--shadow:0 1px 2px rgba(80,20,25,.05),0 8px 24px -12px rgba(80,20,25,.18)}
+@media(prefers-color-scheme:dark){:root{--bg:#151011;--card:#1e1719;--text:#f3ecee;--muted:#a79ca0;--border:#342a2c;--shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px -14px rgba(0,0,0,.6)}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;line-height:1.5;font-variant-numeric:tabular-nums}
+.wrap{max-width:1180px;margin:0 auto;padding:22px 16px 60px}
+header.top{border-bottom:2px solid var(--vinho);padding-bottom:14px;margin-bottom:6px;display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--vinho);font-weight:700}
+h1{font-size:22px;margin:6px 0 4px}.sub{color:var(--muted);font-size:13.5px}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+input[type=date],.btn{border:1px solid var(--border);background:var(--card);color:var(--text);border-radius:10px;padding:9px 12px;font-size:13px;font-weight:600;cursor:pointer;font-family:inherit}
+.btn.pri{background:var(--vinho);border-color:var(--vinho);color:#fff}
+h2{font-size:16.5px;margin:26px 0 10px;color:var(--vinho)}h2 small{font-size:12px;font-weight:500;color:var(--muted)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:11px;margin:14px 0}
+.kpi{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:12px 14px;box-shadow:var(--shadow);border-left:4px solid var(--vinho)}
+.kpi.ok{border-left-color:var(--ok)}.kpi.warn{border-left-color:var(--warn)}.kpi.bad{border-left-color:var(--bad)}
+.kn{font-size:21px;font-weight:800}.kl{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.03em}.ks{font-size:12px;color:var(--muted)}
+.tw{overflow-x:auto;border:1px solid var(--border);border-radius:13px;box-shadow:var(--shadow);background:var(--card)}
+table{width:100%;border-collapse:collapse;font-size:13px;min-width:640px}th{background:rgba(139,18,18,.07);text-align:right;padding:8px 10px;font-size:11.5px;color:var(--muted);white-space:nowrap}th:first-child,td:first-child{text-align:left}
+td{padding:7px 10px;text-align:right;border-top:1px solid var(--border)}td.l,th.l{text-align:left}
+tr.tot td{font-weight:800;border-top:2px solid var(--border)}
+.pos{color:var(--ok);font-weight:700}.neg{color:var(--bad);font-weight:700}.mut{color:var(--muted)}
+.badge{display:inline-block;border-radius:20px;padding:2px 9px;font-size:11px;font-weight:800;white-space:nowrap}
+.b-ok{background:#DCFCE7;color:#166534}.b-warn{background:#FEF3C7;color:#92400E}.b-bad{background:#FEE2E2;color:#991B1B}.b-mut{background:#E5E7EB;color:#4B5563}
+.box{background:var(--card);border:1px solid var(--border);border-radius:13px;padding:14px 16px;box-shadow:var(--shadow)}
+.cmp{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:11px}
+.msg{padding:40px;text-align:center;color:var(--muted)}
+.foot{margin-top:30px;font-size:11.5px;color:var(--muted);text-align:center}
+@media print{.controls{display:none}body{background:#fff}.wrap{padding:0}.kpi,.tw,.box{box-shadow:none}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="msg">Carregando o beneficiamento…</div></div>
+<script type="module">
+import * as B from './benef-engine.js'
+const SB='https://xdwnsqkzgopymufsuccr.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhkd25zcWt6Z29weW11ZnN1Y2NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNjk5NjIsImV4cCI6MjA5Mzc0NTk2Mn0.WXT4cSJuTBMIYYinpfX76eTVPUeDT7qFtyLmhCh89zk'
+const H={apikey:KEY,Authorization:'Bearer '+KEY}
+const q=new URLSearchParams(location.search)
+const hoje=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
+const DATA=/^\d{4}-\d{2}-\d{2}$/.test(q.get('data')||'')?q.get('data'):hoje()
+const esc=s=>String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
+const brl=v=>'R$ '+(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:2,maximumFractionDigits:2})
+const nf=(v,d=1)=>(Number(v)||0).toLocaleString('pt-BR',{minimumFractionDigits:d,maximumFractionDigits:d})
+const pc=(v,d=1)=>nf(v,d)+'%'
+const dmy=s=>s.split('-').reverse().join('/')
+const sh=(iso,n)=>{const d=new Date(iso+'T12:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10)}
+const cls=v=>v>=0?'pos':'neg'
+const app=document.getElementById('app')
+
+async function main(){
+  let raw=null
+  try{const r=await fetch(SB+'/rest/v1/app_config?chave=eq.benef_dados&select=valor',{headers:H});const j=await r.json();raw=j&&j[0]?j[0].valor:null}catch(e){}
+  const s=B.normalizar(raw)
+  const dia=B.analiseDiaria(s,{ini:DATA,fim:DATA})[0]
+  const mes=B.resumo(s,{ini:DATA.slice(0,8)+'01',fim:DATA})
+  const meta=s.params.metaKgDia
+  const head=`<header class="top"><div><div class="eyebrow">Amore Food · Central de Beneficiamento</div><h1>Relatório diário do beneficiamento</h1><div class="sub">${dmy(DATA)} · produtividade, custo bruto × beneficiado, perdas, quem produziu e para qual loja</div></div>
+  <div class="controls"><a class="btn" href="?data=${sh(DATA,-1)}">←</a><input type="date" id="dt" value="${DATA}"><a class="btn" href="?data=${sh(DATA,1)}">→</a><button class="btn" onclick="print()">🖨 Imprimir</button><a class="btn pri" href="/?page=beneficiamento">Abrir no painel</a></div></header>`
+  if(!dia){app.innerHTML=head+`<div class="msg">Nenhuma produção lançada em ${dmy(DATA)}.<br><span class="sub">Use as setas ou a data para ver outro dia.</span></div>`;bind();return}
+
+  const L=dia.linhas
+  // ── por produto ──
+  const P=new Map()
+  L.forEach(x=>{const c=x.c,p=c.prot;const k=c.linha.proteinaId;const o=P.get(k)||{p,nome:p?p.nome:'—',bruto:0,liq:0,perda:0,mp:0,mo:0,emb:0,ext:0,tot:0,un:0,comp:0,compKg:0,preco:0,lotes:new Set()}
+    o.bruto+=+c.linha.kgBruto||0;o.liq+=+c.linha.kgLiquido||0;o.perda+=c.perdaKg;o.mp+=c.mp;o.mo+=c.mo;o.emb+=c.emb;o.ext+=c.extras;o.tot+=c.total;o.un+=x.unidades;o.lotes.add(c.linha.lote||c.linha.id)
+    const pc_=+(p&&p.precoComprado)||0;if(pc_>0){o.comp+=pc_*c.linha.kgLiquido;o.compKg+=c.linha.kgLiquido;o.custoCmp=(o.custoCmp||0)+c.total}
+    o.preco=c.precoMP;P.set(k,o)})
+  const prods=[...P.values()]
+  const totBruto=dia.kgBruto,totLiq=dia.kgLiquido
+  const perdaRs=L.reduce((a,x)=>a+x.c.perdaRs,0)
+  const cmpComp=prods.reduce((a,o)=>a+o.comp,0), cmpInt=prods.reduce((a,o)=>a+(o.custoCmp||0),0), eco=cmpComp-cmpInt
+  // ── por colaborador ──
+  const C=new Map()
+  L.forEach(x=>{const id=x.c.jornada.colabId;const o=C.get(id)||{nome:x.c.colab?x.c.colab.nome:'—',liq:0,bruto:0,min:0,mo:0,conf:new Set(),jor:new Set()};o.liq+=+x.c.linha.kgLiquido||0;o.bruto+=+x.c.linha.kgBruto||0;o.min+=+x.c.linha.minutos||0;o.mo+=x.c.mo;if(x.c.jornada.conferente)o.conf.add(x.c.jornada.conferente);o.jor.add(x.c.jornada.criadoPor);C.set(id,o)})
+  // ── por loja × produto ──
+  const lojas=[...new Set(L.map(x=>x.c.linha.loja||'—'))]
+  const M=new Map();L.forEach(x=>{const k=x.c.linha.loja||'—';const o=M.get(k)||{kg:0,custo:0,un:0,prod:new Map(),tr:new Set()};o.kg+=+x.c.linha.kgLiquido||0;o.custo+=x.c.total;o.un+=x.unidades;o.prod.set(x.c.prot?x.c.prot.nome:'—',(o.prod.get(x.c.prot?x.c.prot.nome:'—')||0)+(+x.c.linha.kgLiquido||0));if(x.c.linha.transferencia)o.tr.add('TR-'+x.c.linha.transferencia.numero);M.set(k,o)})
+  const pcMeta=dia.pctMeta, semaf=pcMeta>=100?['ok','🟢 meta atingida']:pcMeta>=85?['warn','🟡 dentro da tolerância']:['bad','🔴 abaixo da meta']
+
+  let h=head
+  h+=`<div class="kpis">
+   <div class="kpi"><div class="kl">Matéria-prima (bruto)</div><div class="kn">${nf(totBruto)} kg</div><div class="ks">consumida no dia</div></div>
+   <div class="kpi ok"><div class="kl">Produto beneficiado</div><div class="kn">${nf(totLiq)} kg</div><div class="ks">${nf(dia.linhas.reduce((a,x)=>a+x.unidades,0),0)} unidades/porções (aprox.)</div></div>
+   <div class="kpi ${perdaRs>0&&dia.perdaKg/totBruto>0.2?'bad':'warn'}"><div class="kl">Perda</div><div class="kn">${nf(dia.perdaKg)} kg</div><div class="ks">${pc(totBruto?dia.perdaKg/totBruto*100:0)} · ${brl(perdaRs)} em matéria-prima</div></div>
+   <div class="kpi ${semaf[0]}"><div class="kl">Produtividade</div><div class="kn">${nf(dia.kgHora)} kg/h</div><div class="ks">${pc(pcMeta,0)} da meta (${nf(meta*Math.max(1,dia.colabs),0)} kg) · ${semaf[1]}</div></div>
+   <div class="kpi"><div class="kl">Custo total do dia</div><div class="kn">${brl(dia.custo)}</div><div class="ks">MO ${brl(dia.mo)}</div></div>
+   <div class="kpi"><div class="kl">Custo do kg beneficiado</div><div class="kn">${brl(dia.custoKg)}</div><div class="ks">média do dia</div></div>
+   <div class="kpi ${eco>=0?'ok':'bad'}"><div class="kl">Redução na operação</div><div class="kn">${cmpComp>0?brl(eco):'—'}</div><div class="ks">${cmpComp>0?pc(eco/cmpComp*100)+' vs. comprar pronto':'informe o preço do pronto'}</div></div>
+  </div>`
+
+  h+=`<h2>Comparativo: comprando beneficiado × beneficiando <small>itens com preço do pronto cadastrado</small></h2><div class="cmp">
+   <div class="box"><div class="kl">Se comprasse pronto</div><div class="kn">${brl(cmpComp)}</div><div class="ks">${nf(prods.reduce((a,o)=>a+o.compKg,0))} kg × preço do fornecedor</div></div>
+   <div class="box"><div class="kl">Beneficiando internamente</div><div class="kn">${brl(cmpInt)}</div><div class="ks">MP + mão de obra + embalagem + extras</div></div>
+   <div class="box"><div class="kl">Economia / redução</div><div class="kn ${cls(eco)}">${brl(eco)}</div><div class="ks">${cmpComp>0?pc(eco/cmpComp*100):'—'} · acumulado do mês: ${brl(mes.ecoLiquidaPeriodo)}</div></div></div>`
+
+  h+=`<h2>Custo de cada produto — bruto × beneficiado <small>R$/kg e por unidade</small></h2><div class="tw"><table><thead><tr><th class="l">Produto</th><th>Bruto (kg)</th><th>Benef. (kg)</th><th>Rend.</th><th>Custo do kg bruto</th><th>Custo do kg beneficiado</th><th>Custo/unid.</th><th>Pronto comprado/kg</th><th>Economia/kg</th><th>Redução</th><th class="l">Fornecedor MP</th><th class="l">Fornecedor pronto</th></tr></thead><tbody>`
+  prods.forEach(o=>{const ck=o.liq?o.tot/o.liq:0;const pcg=o.compKg?o.comp/o.compKg:0;const ek=pcg?pcg-ck:null;const g=o.p?o.p.gramatura:0
+    const mp=o.p?B.mpDe(s,o.p.mpId):null
+    h+=`<tr><td class="l"><b>${esc(o.nome)}</b></td><td>${nf(o.bruto)}</td><td>${nf(o.liq)}</td><td>${pc(o.bruto?o.liq/o.bruto*100:0)}</td><td>${o.preco?brl(o.preco):'<span class="mut">informar</span>'}</td><td><b>${brl(ck)}</b></td><td>${g>0?brl(ck*g/1000):'—'}</td><td>${pcg?brl(pcg):'<span class="mut">informar</span>'}</td><td class="${ek==null?'mut':cls(ek)}">${ek==null?'—':brl(ek)}</td><td class="${ek==null?'mut':cls(ek)}">${ek==null?'—':pc(ek/pcg*100)}</td><td class="l">${esc(mp&&mp.fornecedor||'—')}</td><td class="l">${esc(o.p&&o.p.fornecedorPronto||'—')}</td></tr>`})
+  h+=`<tr class="tot"><td class="l">TOTAL</td><td>${nf(totBruto)}</td><td>${nf(totLiq)}</td><td>${pc(totBruto?totLiq/totBruto*100:0)}</td><td></td><td>${brl(dia.custoKg)}</td><td></td><td></td><td></td><td></td><td></td><td></td></tr></tbody></table></div>`
+
+  h+=`<h2>Composição do custo do dia <small>onde o dinheiro foi</small></h2><div class="tw"><table><thead><tr><th class="l">Produto</th><th>Matéria-prima</th><th>Mão de obra rateada</th><th>Embalagem</th><th>Extras</th><th>Custo total</th><th>% MO</th></tr></thead><tbody>`
+  prods.forEach(o=>{h+=`<tr><td class="l"><b>${esc(o.nome)}</b></td><td>${brl(o.mp)}</td><td>${brl(o.mo)}</td><td>${brl(o.emb)}</td><td>${brl(o.ext)}</td><td><b>${brl(o.tot)}</b></td><td>${pc(o.tot?o.mo/o.tot*100:0)}</td></tr>`})
+  h+=`</tbody></table></div>`
+
+  h+=`<h2>Perdas de produto <small>real × padrão do cadastro</small></h2><div class="tw"><table><thead><tr><th class="l">Produto</th><th>Bruto</th><th>Perda (kg)</th><th>Perda real</th><th>Perda padrão</th><th>Desvio</th><th>Perda em R$</th><th class="l">Situação</th></tr></thead><tbody>`
+  prods.forEach(o=>{const pr=o.bruto?o.perda/o.bruto*100:0;const pp=o.p?100-o.p.rendimento:0;const dv=pr-pp;const rs=L.filter(x=>x.c.linha.proteinaId===(o.p&&o.p.id)).reduce((a,x)=>a+x.c.perdaRs,0)
+    h+=`<tr><td class="l"><b>${esc(o.nome)}</b></td><td>${nf(o.bruto)}</td><td>${nf(o.perda)}</td><td>${pc(pr)}</td><td>${pc(pp)}</td><td class="${dv>s.params.tolPerdaPP?'neg':'pos'}">${dv>0?'+':''}${nf(dv)} p.p.</td><td>${brl(rs)}</td><td class="l"><span class="badge ${dv>s.params.tolPerdaPP?'b-bad':'b-ok'}">${dv>s.params.tolPerdaPP?'acima do padrão':'dentro do padrão'}</span></td></tr>`})
+  h+=`<tr class="tot"><td class="l">TOTAL</td><td>${nf(totBruto)}</td><td>${nf(dia.perdaKg)}</td><td>${pc(totBruto?dia.perdaKg/totBruto*100:0)}</td><td></td><td></td><td>${brl(perdaRs)}</td><td></td></tr></tbody></table></div>`
+
+  h+=`<h2>Quem fez o beneficiamento <small>produtividade por colaborador</small></h2><div class="tw"><table><thead><tr><th class="l">Colaborador</th><th>Kg bruto</th><th>Kg beneficiado</th><th>Horas</th><th>Kg/hora</th><th>% da meta</th><th>Custo de MO</th><th class="l">Lançado por</th><th class="l">Conferente</th></tr></thead><tbody>`
+  C.forEach(o=>{const p=meta?o.liq/meta*100:0;h+=`<tr><td class="l"><b>${esc(o.nome)}</b></td><td>${nf(o.bruto)}</td><td>${nf(o.liq)}</td><td>${nf(o.min/60)}</td><td>${o.min?nf(o.liq/(o.min/60)):'—'}</td><td class="${p>=100?'pos':p>=85?'':'neg'}">${pc(p,0)} ${p>=100?'🟢':p>=85?'🟡':'🔴'}</td><td>${brl(o.mo)}</td><td class="l">${esc([...o.jor].join(', ')||'—')}</td><td class="l">${esc([...o.conf].join(', ')||'—')}</td></tr>`})
+  h+=`</tbody></table></div>`
+
+  h+=`<h2>Para qual loja foi produzido <small>destino × produto</small></h2><div class="tw"><table><thead><tr><th class="l">Loja destino</th><th class="l">Produtos (kg)</th><th>Kg total</th><th>Unid./porções</th><th>Custo</th><th>Transferência</th></tr></thead><tbody>`
+  lojas.forEach(l=>{const o=M.get(l);h+=`<tr><td class="l"><b>${esc(l)}</b></td><td class="l">${[...o.prod.entries()].map(([n,k])=>esc(n)+': <b>'+nf(k,2)+'</b>').join('<br>')}</td><td>${nf(o.kg)}</td><td>${o.un?nf(o.un,0):'—'}</td><td>${brl(o.custo)}</td><td>${o.tr.size?[...o.tr].join(', '):'<span class="mut">—</span>'}</td></tr>`})
+  h+=`</tbody></table></div>`
+
+  h+=`<h2>Lotes produzidos <small>rastreabilidade</small></h2><div class="tw"><table><thead><tr><th class="l">Lote</th><th class="l">Produto</th><th class="l">Loja</th><th class="l">Quem produziu</th><th>Bruto</th><th>Benef.</th><th>Rend.</th><th>Minutos</th><th>Custo total</th><th>Custo/kg</th><th>Custo/unid.</th></tr></thead><tbody>`
+  L.forEach(x=>{const c=x.c;h+=`<tr><td class="l">${esc(c.linha.lote||'—')}</td><td class="l"><b>${esc(c.prot?c.prot.nome:'—')}</b></td><td class="l">${esc(c.linha.loja||'—')}</td><td class="l">${esc(c.colab?c.colab.nome:'—')}</td><td>${nf(c.linha.kgBruto,2)}</td><td>${nf(c.linha.kgLiquido,2)}</td><td>${pc(c.rend)}</td><td>${c.linha.minutos||'—'}</td><td>${brl(c.total)}</td><td>${brl(c.custoKg)}</td><td>${x.custoUn>0?brl(x.custoUn):'—'}</td></tr>`})
+  h+=`</tbody></table></div>`
+
+  h+=`<h2>Acumulado do mês <small>${DATA.slice(0,8)}01 a ${dmy(DATA)}</small></h2><div class="kpis"><div class="kpi"><div class="kl">Beneficiado</div><div class="kn">${nf(mes.kgLiquido)} kg</div><div class="ks">média ${nf(mes.kgDia)} kg/dia</div></div><div class="kpi"><div class="kl">Perda</div><div class="kn">${pc(mes.perdaPct)}</div><div class="ks">${nf(mes.perdaKg)} kg · ${brl(mes.perdaRs)}</div></div><div class="kpi"><div class="kl">Custo/kg médio</div><div class="kn">${brl(mes.custoKgMedio)}</div></div><div class="kpi ${mes.ecoLiquidaPeriodo>=0?'ok':'bad'}"><div class="kl">Economia no mês</div><div class="kn">${brl(mes.ecoLiquidaPeriodo)}</div><div class="ks">${pc(mes.ecoPct)}</div></div></div>`
+  h+=`<div class="foot">Gerado em ${new Date().toLocaleString('pt-BR')} · Central de Beneficiamento — Amore Food · valores REAIS dos lançamentos de produção</div>`
+  app.innerHTML=h;bind()
+}
+function bind(){const d=document.getElementById('dt');if(d)d.onchange=()=>{location.search='?data='+d.value}}
+main().catch(e=>{app.innerHTML='<div class="msg">Não foi possível carregar o relatório. '+esc(e.message||e)+'</div>'})
+</script>
+</body>
+</html>

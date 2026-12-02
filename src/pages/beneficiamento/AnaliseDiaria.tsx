@@ -35,6 +35,15 @@ export default function AnaliseDiariaTab({ s }: { s: BenefState }) {
         <Field label="Até" w={140}><input className="inp" type="date" value={fim} onChange={e => setFim(e.target.value)} /></Field>
         <Field label="Proteína" w={190}><select className="sel" value={prot} onChange={e => setProt(e.target.value)}><option value="">Todas</option>{s.proteinas.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></Field>
         {PRESETS.map(([n, l]) => <button key={l} className="btn bo" onClick={() => preset(n)}>{l}</button>)}
+        <span style={{ flex: 1 }} />
+        {(() => {
+          const d = aberto || dias[0]?.data || hojeISO()
+          const url = `${window.location.origin}/relatorio-beneficiamento.html?data=${d}`
+          return <>
+            <a className="btn bp" href={url} target="_blank" rel="noreferrer" style={{ textDecoration: 'none' }}>📄 Relatório diário ({ddmm(d)})</a>
+            <button className="btn bo" onClick={() => { navigator.clipboard?.writeText(url); alert('Link copiado:\n' + url) }}>Copiar link</button>
+          </>
+        })()}
       </div>
       <KpiGrid>
         <Kpi tag="REAL" label="Dias com produção" value={dias.length} sub={ini || fim ? `${ini ? ddmm(ini) : 'início'} a ${fim ? ddmm(fim) : 'hoje'}` : 'todo o histórico'} />
