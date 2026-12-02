@@ -27,7 +27,7 @@ export interface Params {
   nColaboradores: number   // colaboradores dedicados (cenário de capacidade)
 }
 
-export interface MateriaPrima { id: string; nome: string; preco: number; atualizadoEm: string }
+export interface MateriaPrima { id: string; nome: string; preco: number; atualizadoEm: string; fornecedor?: string }
 export interface Cotacao { id: string; mpId: string; fornecedor: string; preco: number; rendimento: number; prazo: string; data: string }
 export interface HistPreco { id: string; mpId: string; preco: number; data: string }
 export interface Embalagem { id: string; codigo: string; nome: string; tipo: string; fornecedor: string; custo: number; unidade: 'un' | 'kg' | 'lote' | 'pacote'; qtdPorCompra: number }
@@ -39,6 +39,7 @@ export interface Proteina {
   unidade: string              // kg | unidade | pacote
   mpId: string                 // matéria-prima compartilhada (custo NÃO duplica)
   precoComprado: number        // R$/kg do beneficiado pronto (fornecedor)
+  fornecedorPronto?: string    // fornecedor do beneficiado pronto
   rendimento: number           // % padrão
   tipo: string                 // bifes | cubos | moagem ...
   embalagens: EmbUso[]
@@ -281,6 +282,7 @@ export interface CustoProt {
   comprado: number; ecoKg: number; pctRed: number; decisao: Decisao
   rendUsado: number; pmaxPerda: number // perda máxima (%) para ainda compensar
   volMes: number; ecoMes: number; compraMes: number; internoMes: number; kgReal: number; lotes: number
+  mpPreco: number; fornMP: string; fornPronto: string; custoUnComprado: number; ecoUn: number
 }
 export function custoProteina(s: BenefState, p: Proteina, linhas?: LinhaCalc[]): CustoProt {
   const mat = mpDe(s, p.mpId); const preco = n0(mat?.preco)
@@ -310,6 +312,7 @@ export function custoProteina(s: BenefState, p: Proteina, linhas?: LinhaCalc[]):
     custoUn: p.gramatura > 0 ? custoKg * p.gramatura / 1000 : 0,
     custoPacote: custoKg * n0(p.qtdPorEmbalagem || 1) * (p.gramatura > 0 ? p.gramatura / 1000 : 1),
     comprado, ecoKg, pctRed, decisao, rendUsado, pmaxPerda,
+    mpPreco: preco, fornMP: mat?.fornecedor || '', fornPronto: p.fornecedorPronto || '', custoUnComprado: p.gramatura > 0 ? comprado * p.gramatura / 1000 : 0, ecoUn: temCot && p.gramatura > 0 ? ecoKg * p.gramatura / 1000 : 0,
     volMes, ecoMes: temCot ? ecoKg * volMes : 0, compraMes: temCot ? comprado * volMes : 0, internoMes: temCot ? custoKg * volMes : 0, kgReal, lotes: new Set(rows.map(c => c.linha.lote || c.linha.id)).size,
   }
 }
@@ -488,3 +491,24 @@ export const brl = (v: number, d = 2) => 'R$ ' + (n0(v)).toLocaleString('pt-BR',
 export const kgf = (v: number, d = 1) => n0(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) + ' kg'
 export const pct = (v: number, d = 1) => n0(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }) + '%'
 export const nfmt = (v: number, d = 1) => n0(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d })
+
+// ───────────── análise diária (qualquer período) ─────────────
+export interface DiaLinha { c: LinhaCalc; unidades: number; custoUn: number; compraUn: number; ecoUn: number; ecoRs: number }
+export interface DiaRes { data: string; kgBruto: number; kgLiquido: number; perdaKg: number; custo: number; mo: number; custoKg: number; minutos: number; kgHora: number; colabs: number; pctMeta: number; compraEq: number; eco: number; linhas: DiaLinha[] }
+export function analiseDiaria(s: BenefState, f: Filtro = {}): DiaRes[] {
+  const m = new Map<string, DiaRes>()
+  linhasFiltradas(s, f).forEach(c => {
+    const d = c.jornada.data
+    const o = m.get(d) || { data: d, kgBruto: 0, kgLiquido: 0, perdaKg: 0, custo: 0, mo: 0, custoKg: 0, minutos: 0, kgHora: 0, colabs: 0, pctMeta: 0, compraEq: 0, eco: 0, linhas: [] }
+    const liq = n0(c.linha.kgLiquido), g = c.prot?.gramatura || 0, pc = n0(c.prot?.precoComprado)
+    const compra = pc > 0 ? pc * liq : 0
+    o.kgBruto += n0(c.linha.kgBruto); o.kgLiquido += liq; o.perdaKg += c.perdaKg; o.custo += c.total; o.mo += c.mo; o.minutos += n0(c.linha.minutos)
+    if (compra > 0) { o.compraEq += compra; o.eco += compra - c.total }
+    o.linhas.push({ c, unidades: g > 0 ? (n0(c.linha.unidades) || liq * 1000 / g) : 0, custoUn: c.custoUn, compraUn: g > 0 ? pc * g / 1000 : 0, ecoUn: g > 0 && pc > 0 ? (pc - c.custoKg) * g / 1000 : 0, ecoRs: compra > 0 ? compra - c.total : 0 })
+    m.set(d, o)
+  })
+  return Array.from(m.values()).map(o => {
+    const cols = new Set(o.linhas.map(l => l.c.jornada.colabId)).size
+    return { ...o, custoKg: div(o.custo, o.kgLiquido), kgHora: div(o.kgLiquido, o.minutos / 60), colabs: cols, pctMeta: div(o.kgLiquido, s.params.metaKgDia * Math.max(1, cols)) * 100 }
+  }).sort((a, b) => (a.data < b.data ? 1 : -1))
+}

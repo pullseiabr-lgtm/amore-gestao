@@ -16,7 +16,7 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
   wb.calcProperties = { fullCalcOnLoad: true }
 
   const nomes = ['Dashboard Executivo', 'Premissas', 'Cadastro de Proteínas', 'MP e Cotações', 'Produção Diária', 'Perdas e Rendimentos', 'Mão de Obra', 'Embalagens e Insumos',
-    'Custo por Proteína', 'Comprar × Beneficiar', 'Rateio por Loja', 'Produtividade', 'Simulador', 'Ponto de Equilíbrio', 'Histórico e Auditoria', 'Relatório Gerencial']
+    'Custo por Proteína', 'Comprar × Beneficiar', 'Rateio por Loja', 'Produtividade', 'Análise Diária', 'Simulador', 'Ponto de Equilíbrio', 'Histórico e Auditoria', 'Relatório Gerencial']
   const W: Record<string, any> = {}
   nomes.forEach((n, i) => { W[n] = wb.addWorksheet(n, { properties: { tabColor: { argb: i === 0 ? BORDO : i < 9 ? 'FFE9A93A' : 'FF16277A' } }, views: [{ showGridLines: false }] }) })
   const q = (n: string) => `'${n}'!`
@@ -123,11 +123,12 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
 
   // ═══════════════ MP e Cotações ═══════════════
   {
-    const ws = W['MP e Cotações']; title(ws, 'Matéria-prima, cotações e histórico de preços', 'Uma matéria-prima pode alimentar vários produtos sem duplicar o custo. Cotações comparam pelo custo AJUSTADO ao rendimento.', 11); widths(ws, [38, 16, 16, 14, 18, 14, 14, 26, 4, 14, 38]); legenda(ws, 3)
-    head(ws, 4, ['Matéria-prima', 'Preço / kg bruto', 'Atualizado em'])
+    const ws = W['MP e Cotações']; title(ws, 'Matéria-prima, cotações e histórico de preços', 'Uma matéria-prima pode alimentar vários produtos sem duplicar o custo. Cotações comparam pelo custo AJUSTADO ao rendimento.', 11); widths(ws, [38, 16, 16, 26, 18, 14, 14, 26, 4, 14, 38]); legenda(ws, 3)
+    head(ws, 4, ['Matéria-prima', 'Preço / kg bruto', 'Atualizado em', 'Fornecedor da compra'])
     for (let i = 0; i < MN; i++) {
       const r = M0 + i, m = s.materias[i]
       const a = ws.getCell(`A${r}`); a.value = m ? m.nome : null; inp(a); const b = ws.getCell(`B${r}`); b.value = m ? m.preco : null; inp(b, FMT.rs); const c = ws.getCell(`C${r}`); c.value = m ? m.atualizadoEm : null; inp(c)
+      const fo = ws.getCell(`D${r}`); fo.value = m ? (m.fornecedor || '') : null; inp(fo)
     }
     ws.getCell(`A${K0 - 3}`).value = 'Cotações por fornecedor'; ws.getCell(`A${K0 - 3}`).font = { bold: true, size: 12 }
     head(ws, K0 - 1, ['Matéria-prima', 'Fornecedor', 'Preço / kg', 'Rendimento %', 'Custo ajustado / kg final', 'Prazo', 'Data da cotação', 'Melhor custo ajustado?'])
@@ -157,9 +158,9 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
 
   // ═══════════════ Cadastro de Proteínas ═══════════════
   {
-    const ws = W['Cadastro de Proteínas']; title(ws, 'Cadastro de proteínas, cortes e gramaturas', 'Custos adicionais em R$ por kg FINAL. "Embalagem R$/kg" = soma das embalagens/etiquetas do produto. Demanda em kg por semana, por loja.', 21)
-    widths(ws, [11, 28, 12, 16, 11, 30, 13, 14, 12, 11, 14, 12, 14, 12, 12, 12, 12, 12, 12, 9, 13]); legenda(ws, 3)
-    head(ws, 4, ['Código', 'Produto', 'Categoria', 'Corte', 'Gramatura (g)', 'Matéria-prima', 'Preço MP / kg', 'Preço comprado beneficiado / kg', 'Rendimento padrão %', 'Perda padrão %', 'Embalagem R$/kg', 'Energia R$/kg', 'Higienização R$/kg', 'Insumos R$/kg', 'Outros R$/kg', ...LOJAS_BENEF.map(l => `Demanda ${l} (kg/sem)`), 'Un. por embalagem', 'Ativo?', 'Cotado em'])
+    const ws = W['Cadastro de Proteínas']; title(ws, 'Cadastro de proteínas, cortes e gramaturas', 'Custos adicionais em R$ por kg FINAL. "Embalagem R$/kg" = soma das embalagens/etiquetas do produto. Demanda em kg por semana, por loja.', 23)
+    widths(ws, [11, 28, 12, 16, 11, 30, 13, 14, 12, 11, 14, 12, 14, 12, 12, 12, 12, 12, 12, 9, 13, 26, 26]); legenda(ws, 3)
+    head(ws, 4, ['Código', 'Produto', 'Categoria', 'Corte', 'Gramatura (g)', 'Matéria-prima', 'Preço MP / kg', 'Preço comprado beneficiado / kg', 'Rendimento padrão %', 'Perda padrão %', 'Embalagem R$/kg', 'Energia R$/kg', 'Higienização R$/kg', 'Insumos R$/kg', 'Outros R$/kg', ...LOJAS_BENEF.map(l => `Demanda ${l} (kg/sem)`), 'Un. por embalagem', 'Ativo?', 'Cotado em', 'Fornecedor do beneficiado pronto', 'Fornecedor da matéria-prima'])
     for (let i = 0; i < PN; i++) {
       const r = P0 + i, p = s.proteinas[i]
       const v = (col: string, val: any, fmt?: string) => { const c = ws.getCell(`${col}${r}`); c.value = p ? val : null; inp(c, fmt) }
@@ -168,7 +169,8 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
       v('H', p?.precoComprado, FMT.rs); v('I', p?.rendimento, FMT.pct); F(ws, `J${r}`, `IF(B${r}="","",100-I${r})`, FMT.pct)
       v('K', p ? +embalagemPorKg(s, p).toFixed(4) : null, FMT.rs); v('L', p?.energia, FMT.rs); v('M', p?.higienizacao, FMT.rs); v('N', p?.insumos, FMT.rs); v('O', p?.outros, FMT.rs)
       LOJAS_BENEF.forEach((lj, k) => v(L(16 + k), p ? n0(p.demanda?.[lj]) : null, FMT.kg))
-      v('S', p?.qtdPorEmbalagem, FMT.int); v('T', p ? (p.ativo ? 'Sim' : 'Não') : null); ws.getCell(`T${r}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Sim,Não"'] }; v('U', p?.cotadoEm)
+      v('S', p?.qtdPorEmbalagem, FMT.int); v('T', p ? (p.ativo ? 'Sim' : 'Não') : null); ws.getCell(`T${r}`).dataValidation = { type: 'list', allowBlank: true, formulae: ['"Sim,Não"'] }; v('U', p?.cotadoEm); v('V', p?.fornecedorPronto || '')
+      F(ws, `W${r}`, `IFERROR(INDEX(${rng(MPS, 'D', M0, M1)},MATCH(F${r},${rng(MPS, 'A', M0, M1)},0))&"","")`)
     }
     ws.views = [{ state: 'frozen', xSplit: 2, ySplit: 4, showGridLines: false }]
   }
@@ -176,10 +178,10 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
   // ═══════════════ Produção Diária ═══════════════
   const rat = ratearMO(s)
   {
-    const ws = W['Produção Diária']; title(ws, 'Produção diária — lançamentos por colaborador, lote e produto', 'Várias linhas no mesmo dia dividem UM custo de mão de obra por colaborador/data (peso = minutos; sem minutos → kg líquidos).', 28)
-    widths(ws, [11, 28, 11, 28, 14, 10, 10, 9, 11, 11, 26, 10, 10, 9, 7, 7, 11, 12, 10, 12, 12, 12, 12, 12, 12, 12, 11, 12, 14]); legenda(ws, 3)
+    const ws = W['Produção Diária']; title(ws, 'Produção diária — lançamentos por colaborador, lote e produto', 'Várias linhas no mesmo dia dividem UM custo de mão de obra por colaborador/data (peso = minutos; sem minutos → kg líquidos).', 31)
+    widths(ws, [11, 28, 11, 28, 14, 10, 10, 9, 11, 11, 26, 10, 10, 9, 7, 7, 11, 12, 10, 12, 12, 12, 12, 12, 12, 12, 11, 12, 14, 14, 12, 14]); legenda(ws, 3)
     head(ws, 4, ['Data', 'Colaborador', 'Lote', 'Produto', 'Loja destino', 'Kg bruto', 'Kg líquido', 'Minutos', 'Embalagens R$ (opc.)', 'Insumos R$', 'Observações',
-      'Rendimento %', 'Perda kg', 'Perda %', 'Idx prod.', 'Idx colab.', 'Preço MP/kg', 'Custo do dia (colab.)', 'Peso de rateio', 'Soma pesos (dia)', 'MO rateada', 'Matéria-prima R$', 'Embalagem R$', 'Extras R$', 'CUSTO TOTAL', 'Custo / kg', 'Perda R$', 'Custo dia único'])
+      'Rendimento %', 'Perda kg', 'Perda %', 'Idx prod.', 'Idx colab.', 'Preço MP/kg', 'Custo do dia (colab.)', 'Peso de rateio', 'Soma pesos (dia)', 'MO rateada', 'Matéria-prima R$', 'Embalagem R$', 'Extras R$', 'CUSTO TOTAL', 'Custo / kg', 'Perda R$', 'Custo dia único', 'Equiv. comprado R$', 'Economia R$', 'Custo de cada bife'])
     // colunas reais: A..K entrada | L Rend | M Perda kg | N Perda % | O idxP | P idxC | Q Preço MP | R Custo dia | S Peso | T Soma | U MO | V MP | W Emb | X Extras | Y Total | Z Custo/kg | AA Perda R$ | AB Custo dia único
     const linhas: any[] = []
     s.jornadas.slice().sort((a, b) => a.data.localeCompare(b.data)).forEach(j => j.linhas.forEach(l => linhas.push({ j, l })))
@@ -201,15 +203,17 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
       F(ws, `X${r}`, `IF(A${r}="",0,N(G${r})*IF(O${r}>0,INDEX(${cad('L')},O${r})+INDEX(${cad('M')},O${r})+INDEX(${cad('N')},O${r})+INDEX(${cad('O')},O${r}),0)+N(J${r}))`, FMT.rs)
       F(ws, `Y${r}`, `U${r}+V${r}+W${r}+X${r}`, FMT.rs); F(ws, `Z${r}`, `IF(OR(A${r}="",N(G${r})<=0),"",Y${r}/G${r})`, FMT.rs); F(ws, `AA${r}`, `M${r}*Q${r}`, FMT.rs)
       F(ws, `AB${r}`, `IF(A${r}="",0,R${r}/COUNTIFS(${prd('A')},A${r},${prd('B')},B${r}))`, FMT.rs)
+      F(ws, `AC${r}`, `IF(OR(A${r}="",O${r}=0),0,N(G${r})*N(INDEX(${cad('H')},O${r})))`, FMT.rs); F(ws, `AD${r}`, `IF(AC${r}>0,AC${r}-Y${r},0)`, FMT.rs)
+      F(ws, `AE${r}`, `IF(OR(A${r}="",O${r}=0,N(G${r})<=0),0,IF(N(INDEX(${cad('E')},O${r}))>0,Y${r}/G${r}*INDEX(${cad('E')},O${r})/1000,0))`, FMT.rs)
     }
     ws.views = [{ state: 'frozen', xSplit: 4, ySplit: 4, showGridLines: false }]
   }
 
   // ═══════════════ Custo por Proteína ═══════════════
   {
-    const ws = W['Custo por Proteína']; title(ws, 'Custo real por proteína — por kg, unidade e lote', 'REAL quando há produção lançada; senão ESTIMADO com rendimento padrão. Decisão nunca assume que beneficiar é mais barato.', 24)
-    widths(ws, [28, 12, 11, 11, 11, 12, 11, 12, 11, 13, 11, 12, 11, 10, 20, 11, 14, 14, 14, 11, 8, 12, 14, 13]); legenda(ws, 3)
-    head(ws, 4, ['Produto', 'MP ajustada ao rendimento (R$/kg)', 'Mão de obra (R$/kg)', 'Embalagem (R$/kg)', 'Energia + higien. + insumos + outros', 'Custo estimado / kg', 'Kg líquidos reais', 'Custo real / kg', 'Origem', 'CUSTO INTERNO / kg', 'Custo / unidade', 'Comprado / kg', 'Economia / kg', '% redução', 'Decisão', 'Volume / mês (kg)', 'Total comprando / mês', 'Total beneficiando / mês', 'Economia / mês', 'Perda máx. p/ compensar %', 'Cotado? (1/0)', 'Economia bruta/kg (s/ MO)', 'Economia bruta / mês', 'Mão de obra / kg usada'])
+    const ws = W['Custo por Proteína']; title(ws, 'Custo real por proteína — por kg, unidade e lote', 'REAL quando há produção lançada; senão ESTIMADO com rendimento padrão. Decisão nunca assume que beneficiar é mais barato.', 26)
+    widths(ws, [28, 12, 11, 11, 11, 12, 11, 12, 11, 13, 11, 12, 11, 10, 20, 11, 14, 14, 14, 11, 8, 12, 14, 13, 14, 13]); legenda(ws, 3)
+    head(ws, 4, ['Produto', 'MP ajustada ao rendimento (R$/kg)', 'Mão de obra (R$/kg)', 'Embalagem (R$/kg)', 'Energia + higien. + insumos + outros', 'Custo estimado / kg', 'Kg líquidos reais', 'Custo real / kg', 'Origem', 'CUSTO INTERNO / kg', 'Custo / unidade', 'Comprado / kg', 'Economia / kg', '% redução', 'Decisão', 'Volume / mês (kg)', 'Total comprando / mês', 'Total beneficiando / mês', 'Economia / mês', 'Perda máx. p/ compensar %', 'Cotado? (1/0)', 'Economia bruta/kg (s/ MO)', 'Economia bruta / mês', 'Mão de obra / kg usada', 'Preço do bife comprado', 'Economia por bife'])
     for (let i = 0; i < PN; i++) {
       const r = P0 + i, c = (col: string) => `${CAD}${col}${r}`
       F(ws, `A${r}`, `IF(${c('B')}="","",${c('B')})`)
@@ -225,6 +229,7 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
       F(ws, `P${r}`, `IF(${c('B')}="",0,(N(${c('P')})+N(${c('Q')})+N(${c('R')}))*${pr('semanas')})`, FMT.kg)
       F(ws, `Q${r}`, `IF(U${r}=1,L${r}*P${r},0)`, FMT.rs); F(ws, `R${r}`, `IF(U${r}=1,J${r}*P${r},0)`, FMT.rs); F(ws, `S${r}`, `Q${r}-R${r}`, FMT.rs)
       F(ws, `T${r}`, `IF(U${r}=1,IF(L${r}-(X${r}+D${r}+E${r})>0,(1-${c('G')}/(L${r}-(X${r}+D${r}+E${r})))*100,0),0)`, FMT.pct)
+      F(ws, `Y${r}`, `IF(AND(${c('B')}<>"",N(${c('E')})>0),L${r}*${c('E')}/1000,0)`, FMT.rs); F(ws, `Z${r}`, `IF(AND(U${r}=1,Y${r}>0),Y${r}-K${r},0)`, FMT.rs)
       F(ws, `X${r}`, `IF(${c('B')}="",0,IF(G${r}>0,SUMIFS(${prd('U')},${prd('D')},${c('B')})/G${r},C${r}))`, FMT.rs)
       F(ws, `V${r}`, `IF(U${r}=1,L${r}-(J${r}-X${r}),0)`, FMT.rs); F(ws, `W${r}`, `V${r}*P${r}*U${r}`, FMT.rs)
     }
@@ -325,6 +330,35 @@ export function buildWorkbook(ExcelJS: any, s: BenefState, titulo = 'AMORE FOOD 
     ]
     cp.forEach(([t, f, fm], i) => { ws.getCell(`A${68 + i}`).value = t; ws.mergeCells(`A${68 + i}:B${68 + i}`); F(ws, `C${68 + i}`, f, fm) })
     ws.addConditionalFormatting({ ref: 'G5:G64', rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 120 }], color: { argb: 'FF6DC06A' }, minLength: 0, maxLength: 100, gradient: true, border: false }] })
+    ws.views = [{ state: 'frozen', ySplit: 4, showGridLines: false }]
+  }
+
+
+  // ═══════════════ Análise Diária ═══════════════
+  {
+    const ws = W['Análise Diária']; title(ws, 'Análise diária — produtividade, custo e economia por dia', 'Qualquer período: acrescente datas na coluna A (amarela). Detalhe do custo de cada bife por lançamento em Produção Diária (coluna AE).', 15)
+    widths(ws, [13, 11, 11, 10, 10, 10, 9, 11, 10, 14, 13, 14, 11, 14, 14]); legenda(ws, 3)
+    head(ws, 4, ['Data', 'Kg bruto', 'Kg líquido', 'Perda %', 'Minutos', 'Kg / hora', 'Colab.', 'Meta do dia (kg)', '% da meta', 'Semáforo', 'Mão de obra', 'Custo total', 'Custo / kg', 'Equiv. comprado', 'Economia'])
+    const dts = Array.from(new Set(s.jornadas.map(j => j.data))).sort()
+    const ND = Math.max(120, dts.length + 40)
+    for (let i = 0; i < ND; i++) {
+      const r = 5 + i, d = dts[i]
+      const a = ws.getCell('A' + r); a.value = d ? new Date(d + 'T12:00:00') : null; inp(a, 'dd/mm/yyyy')
+      const nc = d ? new Set(s.jornadas.filter(j => j.data === d).map(j => j.colabId)).size : null; const g = ws.getCell('G' + r); g.value = nc; inp(g, FMT.int)
+      const S = (col: string) => 'SUMIFS(' + prd(col) + ',' + prd('A') + ',A' + r + ')'
+      F(ws, 'B' + r, 'IF(A' + r + '="",0,' + S('F') + ')', FMT.kg); F(ws, 'C' + r, 'IF(A' + r + '="",0,' + S('G') + ')', FMT.kg)
+      F(ws, 'D' + r, 'IF(B' + r + '>0,MAX(0,B' + r + '-C' + r + ')/B' + r + '*100,0)', FMT.pct); F(ws, 'E' + r, 'IF(A' + r + '="",0,' + S('H') + ')', FMT.int)
+      F(ws, 'F' + r, 'IF(E' + r + '>0,C' + r + '/(E' + r + '/60),0)', FMT.n); F(ws, 'H' + r, 'IF(A' + r + '="",0,' + pr('meta') + '*MAX(1,N(G' + r + ')))', FMT.kg)
+      F(ws, 'I' + r, 'IF(H' + r + '>0,C' + r + '/H' + r + '*100,0)', FMT.pct)
+      F(ws, 'J' + r, 'IF(A' + r + '="","",IF(C' + r + '>=H' + r + ',"🟢 meta",IF(C' + r + '>=H' + r + '*0.85,"🟡 tolerância","🔴 abaixo")))')
+      F(ws, 'K' + r, 'IF(A' + r + '="",0,' + S('U') + ')', FMT.rs); F(ws, 'L' + r, 'IF(A' + r + '="",0,' + S('Y') + ')', FMT.rs); F(ws, 'M' + r, 'IF(C' + r + '>0,L' + r + '/C' + r + ',0)', FMT.rs)
+      F(ws, 'N' + r, 'IF(A' + r + '="",0,' + S('AC') + ')', FMT.rs); F(ws, 'O' + r, 'IF(N' + r + '>0,' + S('AD') + ',0)', FMT.rs)
+    }
+    const tr = 5 + ND
+    ws.getCell('A' + tr).value = 'TOTAL / MÉDIA'; ws.getCell('A' + tr).font = { bold: true }
+    ;['B', 'C', 'E', 'K', 'L', 'N', 'O'].forEach(col => F(ws, col + tr, 'SUM(' + col + '5:' + col + (tr - 1) + ')', col === 'B' || col === 'C' ? FMT.kg : col === 'E' ? FMT.int : FMT.rs).font = { bold: true })
+    F(ws, 'M' + tr, 'IF(C' + tr + '>0,L' + tr + '/C' + tr + ',0)', FMT.rs); F(ws, 'D' + tr, 'IF(B' + tr + '>0,MAX(0,B' + tr + '-C' + tr + ')/B' + tr + '*100,0)', FMT.pct)
+    ws.addConditionalFormatting({ ref: 'I5:I' + (tr - 1), rules: [{ type: 'dataBar', cfvo: [{ type: 'num', value: 0 }, { type: 'num', value: 120 }], color: { argb: 'FF6DC06A' }, minLength: 0, maxLength: 100, gradient: true, border: false }] })
     ws.views = [{ state: 'frozen', ySplit: 4, showGridLines: false }]
   }
 

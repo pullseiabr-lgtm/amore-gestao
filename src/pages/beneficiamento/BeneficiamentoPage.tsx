@@ -9,13 +9,14 @@ import {
 } from '../../lib/beneficiamento'
 import type { BenefState, Filtro, SimEntrada } from '../../lib/beneficiamento'
 import { CadastrosTab, ProducaoTab } from './Cadastros'
+import AnaliseDiariaTab from './AnaliseDiaria'
 import type { Upd } from './Cadastros'
 import { COR, Card, DecisaoBadge, GroupCols, HBars, Kpi, KpiGrid, Linha, Field, NumInp, Row, Stack100, Table, Tabs, Td, Th, Vazio } from './ui'
 
 const CHAVE = 'benef_dados'
-type Aba = 'dashboard' | 'cadastros' | 'producao' | 'comparativo' | 'lojas' | 'produtividade' | 'simulador' | 'relatorios'
+type Aba = 'dashboard' | 'diaria' | 'cadastros' | 'producao' | 'comparativo' | 'lojas' | 'produtividade' | 'simulador' | 'relatorios'
 const ABAS: { id: Aba; l: string }[] = [
-  { id: 'dashboard', l: '📊 Dashboard' }, { id: 'cadastros', l: '🗂️ Cadastros' }, { id: 'producao', l: '🏭 Produção' }, { id: 'comparativo', l: '⚖️ Comprar × Beneficiar' },
+  { id: 'dashboard', l: '📊 Dashboard' }, { id: 'diaria', l: '📅 Análise diária' }, { id: 'cadastros', l: '🗂️ Cadastros' }, { id: 'producao', l: '🏭 Produção' }, { id: 'comparativo', l: '⚖️ Comprar × Beneficiar' },
   { id: 'lojas', l: '🏪 Por loja' }, { id: 'produtividade', l: '⏱️ Produtividade' }, { id: 'simulador', l: '🧪 Simulador & equilíbrio' }, { id: 'relatorios', l: '📑 Relatórios & Excel' },
 ]
 const ddmm = (d: string) => (d ? d.split('-').reverse().join('/') : '—')
@@ -110,6 +111,7 @@ export default function BeneficiamentoPage() {
       {(aba === 'dashboard' || aba === 'producao' || aba === 'produtividade' || aba === 'relatorios') && barraFiltro}
 
       {aba === 'dashboard' && <Dashboard s={s} custos={custos} cap={cap} proj={proj} res={res} filtro={filtro} />}
+      {aba === 'diaria' && <AnaliseDiariaTab s={s} />}
       {aba === 'cadastros' && <CadastrosTab s={s} upd={upd} podeEditar={podeEditar} />}
       {aba === 'producao' && <ProducaoTab s={s} upd={upd} podeEditar={podeEditar} isAdmin={isAdmin} usuario={nomeUser} fil={fil} />}
       {aba === 'comparativo' && <Comparativo s={s} custos={custos} proj={proj} />}
@@ -176,11 +178,11 @@ function Comparativo({ s, custos, proj }: { s: BenefState; custos: Custos; proj:
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Card title="Comparativo por proteína — custo real de beneficiar × preço de comprar pronto" pad={0}>
-        <Table min={1150}>
-          <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th><Th right>MP ajustada</Th><Th right>Mão de obra</Th><Th right>Embal.</Th><Th right>Outros</Th><Th right>Custo interno/kg</Th><Th right>Custo/unid.</Th><Th right>Comprado/kg</Th><Th right>Economia/kg</Th><Th right>% redução</Th><Th>Decisão</Th><Th right>Perda máx.</Th><Th>Origem</Th></tr></thead>
+        <Table min={1650}>
+          <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th><Th>Forn. matéria-prima</Th><Th right>MP bruta/kg</Th><Th right>MP ajustada</Th><Th right>Mão de obra</Th><Th right>Embal.</Th><Th right>Outros</Th><Th right>Custo interno/kg</Th><Th>Forn. pronto</Th><Th right>Comprado/kg</Th><Th right>Custo do bife (interno)</Th><Th right>Preço do bife (comprado)</Th><Th right>Economia/bife</Th><Th right>Economia/kg</Th><Th right>% redução</Th><Th>Decisão</Th><Th right>Perda máx.</Th><Th>Origem</Th></tr></thead>
           <tbody>{custos.map(c => { const sc = c.decisao === 'SEM_COTACAO'
-            return <tr key={c.prot.id} style={{ borderTop: '1px solid var(--border)' }}><Td bold>{c.prot.nome}</Td><Td right>{brl(c.mpAjKg)}</Td><Td right>{brl(c.moKg)}</Td><Td right>{brl(c.embKg)}</Td><Td right>{brl(c.extrasKg)}</Td><Td right bold>{brl(c.custoKg)}</Td><Td right>{c.custoUn ? brl(c.custoUn) : '—'}</Td>
-              <Td right>{c.comprado > 0 ? brl(c.comprado) : '—'}</Td><Td right bold cor={sc ? undefined : c.ecoKg >= 0 ? '#166534' : '#B91C1C'}>{sc ? '—' : brl(c.ecoKg)}</Td><Td right bold cor={sc ? undefined : c.pctRed >= 0 ? '#166534' : '#B91C1C'}>{sc ? '—' : pct(c.pctRed)}</Td><Td><DecisaoBadge d={c.decisao} /></Td>
+            return <tr key={c.prot.id} style={{ borderTop: '1px solid var(--border)' }}><Td bold>{c.prot.nome}</Td><Td>{c.fornMP || '—'}</Td><Td right>{c.mpPreco > 0 ? brl(c.mpPreco) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td right>{brl(c.mpAjKg)}</Td><Td right>{brl(c.moKg)}</Td><Td right>{brl(c.embKg)}</Td><Td right>{brl(c.extrasKg)}</Td><Td right bold>{brl(c.custoKg)}</Td>
+              <Td>{c.fornPronto || '—'}</Td><Td right>{c.comprado > 0 ? brl(c.comprado) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td right bold>{c.custoUn ? brl(c.custoUn) : '—'}</Td><Td right>{c.custoUnComprado ? brl(c.custoUnComprado) : '—'}</Td><Td right bold cor={sc || !c.custoUn ? undefined : c.ecoUn >= 0 ? '#166534' : '#B91C1C'}>{sc || !c.custoUn ? '—' : brl(c.ecoUn)}</Td><Td right bold cor={sc ? undefined : c.ecoKg >= 0 ? '#166534' : '#B91C1C'}>{sc ? '—' : brl(c.ecoKg)}</Td><Td right bold cor={sc ? undefined : c.pctRed >= 0 ? '#166534' : '#B91C1C'}>{sc ? '—' : pct(c.pctRed)}</Td><Td><DecisaoBadge d={c.decisao} /></Td>
               <Td right>{sc ? '—' : pct(c.pmaxPerda)}</Td><Td style={{ fontSize: 11 }}>{c.origem === 'real' ? 'REAL' : 'ESTIMADO'} · rend. {pct(c.rendUsado, 0)}</Td></tr> })}</tbody>
         </Table>
         <div style={{ padding: '8px 14px', fontSize: 11.5, color: 'var(--muted)' }}>Custo interno = MP ÷ rendimento + mão de obra rateada + embalagem + energia/higienização/insumos. “Perda máx.” = perda a partir da qual deixa de compensar. O sistema <b>não presume</b> que beneficiar é mais barato.</div>

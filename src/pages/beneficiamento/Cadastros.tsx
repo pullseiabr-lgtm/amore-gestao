@@ -51,12 +51,12 @@ function ProteinasCad({ s, upd, podeEditar }: P) {
   const emb = (e: Proteina) => embalagemPorKg(s, e)
   return (
     <Card title={`Cadastro de proteínas (${s.proteinas.length})`} right={podeEditar && <button className="btn bp" onClick={() => setEd(protVazia(s))}><Plus size={13} /> Nova proteína</button>} pad={0}>
-      <Table min={980}>
-        <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Cód.</Th><Th>Produto</Th><Th>Matéria-prima</Th><Th right>Gram.</Th><Th right>MP/kg</Th><Th right>Comprado/kg</Th><Th right>Rend.</Th><Th right>Custo interno/kg</Th><Th>Decisão</Th><Th right>Demanda/sem</Th><Th /></tr></thead>
+      <Table min={1200}>
+        <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Cód.</Th><Th>Produto</Th><Th>Matéria-prima</Th><Th right>Gram.</Th><Th>Forn. matéria-prima</Th><Th right>MP/kg</Th><Th>Forn. pronto</Th><Th right>Comprado/kg</Th><Th right>Rend.</Th><Th right>Custo interno/kg</Th><Th>Decisão</Th><Th right>Demanda/sem</Th><Th /></tr></thead>
         <tbody>{s.proteinas.map(p => { const c = custoProteina(s, p, linhas); const m = mpDe(s, p.mpId)
           return <tr key={p.id} style={{ borderTop: '1px solid var(--border)', opacity: p.ativo ? 1 : .5 }}>
             <Td>{p.codigo}</Td><Td bold>{p.nome}<div style={{ fontSize: 10.5, color: 'var(--muted)', fontWeight: 400 }}>{p.categoria} · {p.corte || p.tipo}</div></Td><Td>{m?.nome || '—'}</Td>
-            <Td right>{p.gramatura ? p.gramatura + ' g' : 'a granel'}</Td><Td right>{m && m.preco > 0 ? brl(m.preco) : '—'}</Td><Td right>{p.precoComprado > 0 ? brl(p.precoComprado) : '—'}</Td><Td right>{pct(p.rendimento, 0)}</Td>
+            <Td right>{p.gramatura ? p.gramatura + ' g' : 'a granel'}</Td><Td>{m?.fornecedor || '—'}</Td><Td right>{m && m.preco > 0 ? brl(m.preco) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td>{p.fornecedorPronto || '—'}</Td><Td right>{p.precoComprado > 0 ? brl(p.precoComprado) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td right>{pct(p.rendimento, 0)}</Td>
             <Td right bold>{c.decisao === 'SEM_COTACAO' ? '—' : brl(c.custoKg)}<div style={{ fontSize: 9.5, color: 'var(--muted)', fontWeight: 400 }}>{c.origem}</div></Td><Td><DecisaoBadge d={c.decisao} /></Td>
             <Td right>{nfmt(Object.values(p.demanda || {}).reduce((a, b) => a + (Number(b) || 0), 0), 0)} kg</Td>
             <Td right>{podeEditar && <><button className="btn bo" style={{ padding: '3px 8px' }} onClick={() => setEd(JSON.parse(JSON.stringify(p)))}><Pencil size={12} /></button> <button className="btn bo" style={{ padding: '3px 8px', color: '#B91C1C' }} onClick={() => { if (confirm(`Inativar/remover "${p.nome}"? (produções já lançadas serão mantidas)`)) upd(x => ({ ...x, proteinas: x.proteinas.map(q => (q.id === p.id ? { ...q, ativo: false } : q)) }), 'Produto inativado', p.nome) }}><Trash2 size={12} /></button></>}</Td>
@@ -73,6 +73,7 @@ function ProteinasCad({ s, upd, podeEditar }: P) {
         <Row>
           <Field label="Matéria-prima (compartilhável)" hint="Vários produtos podem usar a mesma — o custo não duplica."><select className="sel" value={ed.mpId} onChange={e => setEd({ ...ed, mpId: e.target.value })}>{s.materias.map(m => <option key={m.id} value={m.id}>{m.nome}</option>)}</select></Field>
           <Field label="Preço comprado beneficiado (R$/kg)"><NumInp value={ed.precoComprado} onChange={v => setEd({ ...ed, precoComprado: v })} /></Field>
+          <Field label="Fornecedor do beneficiado pronto"><input className="inp" value={ed.fornecedorPronto || ''} onChange={e => setEd({ ...ed, fornecedorPronto: e.target.value })} placeholder="Nome do fornecedor" /></Field>
           <Field label="Rendimento padrão (%)" hint={`Perda padrão: ${(100 - ed.rendimento).toFixed(1)}%`}><NumInp value={ed.rendimento} onChange={v => setEd({ ...ed, rendimento: v })} /></Field>
           <Field label="Un. por embalagem" w={120}><NumInp value={ed.qtdPorEmbalagem} onChange={v => setEd({ ...ed, qtdPorEmbalagem: v })} /></Field>
         </Row>
@@ -111,9 +112,10 @@ function MateriasCad({ s, upd, podeEditar }: P) {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Card title="Matérias-primas (preço atual por kg bruto)" pad={0} right={podeEditar && <span style={{ display: 'flex', gap: 6 }}><input className="inp" placeholder="Nova matéria-prima" value={novaMP} onChange={e => setNovaMP(e.target.value)} style={{ width: 190 }} /><button className="btn bp" onClick={() => { if (!novaMP.trim()) return; upd(x => ({ ...x, materias: [...x.materias, { id: uid('mp'), nome: novaMP.trim(), preco: 0, atualizadoEm: '' }] }), 'Matéria-prima criada', novaMP.trim()); setNovaMP('') }}><Plus size={13} /></button></span>}>
-        <Table min={560}><thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Matéria-prima</Th><Th right>Preço/kg</Th><Th>Atualizado</Th><Th>Produtos que usam</Th></tr></thead>
+        <Table min={560}><thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Matéria-prima</Th><Th>Fornecedor da compra</Th><Th right>Preço/kg</Th><Th>Atualizado</Th><Th>Produtos que usam</Th></tr></thead>
           <tbody>{s.materias.map(m => { const velho = m.preco > 0 && diasDesde(m.atualizadoEm) > s.params.validadeCotacaoDias
             return <tr key={m.id} style={{ borderTop: '1px solid var(--border)' }}><Td bold>{m.nome}</Td>
+              <Td><input className="inp" disabled={!podeEditar} defaultValue={m.fornecedor || ''} placeholder="Nome do fornecedor" onBlur={e => { const v = e.target.value.trim(); if (v !== (m.fornecedor || '')) upd(x => ({ ...x, materias: x.materias.map(k => (k.id === m.id ? { ...k, fornecedor: v } : k)) }), 'Fornecedor da matéria-prima', m.nome + ': ' + v) }} style={{ width: 170 }} /></Td>
               <Td right><input className="inp" type="number" step="any" disabled={!podeEditar} defaultValue={m.preco || ''} key={m.preco} onBlur={e => setPreco(m, Number(e.target.value) || 0)} style={{ width: 100, textAlign: 'right' }} /></Td>
               <Td cor={velho ? '#B45309' : undefined}>{m.atualizadoEm ? ddmm(m.atualizadoEm) : '—'}{velho && ' ⚠ desatualizado'}</Td>
               <Td style={{ fontSize: 11.5, color: 'var(--muted)' }}>{s.proteinas.filter(p => p.mpId === m.id).map(p => p.nome).join(', ') || '—'}</Td></tr> })}</tbody></Table>
