@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { Plus, Trash2, Pencil } from 'lucide-react'
 import {
-  LOJAS_BENEF, LOJA_COMPARTILHADO, METODOS, brl, calcLinhas, capacidade, colabDe, custoDiaColab, custoHoraColab, custoMensalColab, custoProteina, diasDesde, embalagemPorKg, exemploJornada,
+  LOJAS_BENEF, LOJA_COMPARTILHADO, METODOS, MODELOS_PRODUTO, lojasDe, brl, calcLinhas, capacidade, colabDe, custoDiaColab, custoHoraColab, custoMensalColab, custoProteina, diasDesde, embalagemPorKg, exemploJornada,
   hojeISO, mpDe, nfmt, pct, protDe, uid,
 } from '../../lib/beneficiamento'
 import type { BenefState, Colaborador, Cotacao, Embalagem, Jornada, Linha, Metodo, MateriaPrima, Params, Proteina } from '../../lib/beneficiamento'
@@ -33,7 +33,7 @@ export function CadastrosTab({ s, upd, podeEditar }: P) {
 const protVazia = (s: BenefState): Proteina => ({
   id: uid('p'), codigo: 'PROT-' + String(s.proteinas.length + 1).padStart(3, '0'), nome: '', categoria: 'Bovino', corte: '', gramatura: 0, unidade: 'kg', mpId: s.materias[0]?.id || '',
   precoComprado: 0, rendimento: 85, tipo: 'Bifes', embalagens: [], qtdPorEmbalagem: 1, validade: '', energia: 0, higienizacao: 0, insumos: 0, outros: 0,
-  demanda: Object.fromEntries(LOJAS_BENEF.map(l => [l, 0])), ativo: true, cotadoEm: '',
+  demanda: Object.fromEntries(lojasDe(s).map(l => [l, 0])), ativo: true, cotadoEm: '',
 })
 function ProteinasCad({ s, upd, podeEditar }: P) {
   const [ed, setEd] = useState<Proteina | null>(null)
@@ -57,17 +57,21 @@ function ProteinasCad({ s, upd, podeEditar }: P) {
           return <tr key={p.id} style={{ borderTop: '1px solid var(--border)', opacity: p.ativo ? 1 : .5 }}>
             <Td>{p.codigo}</Td><Td bold>{p.nome}<div style={{ fontSize: 10.5, color: 'var(--muted)', fontWeight: 400 }}>{p.categoria} · {p.corte || p.tipo}</div></Td><Td>{m?.nome || '—'}</Td>
             <Td right>{p.gramatura ? p.gramatura + ' g' : 'a granel'}</Td><Td>{m?.fornecedor || '—'}</Td><Td right>{m && m.preco > 0 ? brl(m.preco) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td>{p.fornecedorPronto || '—'}</Td><Td right>{p.precoComprado > 0 ? brl(p.precoComprado) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td right>{pct(p.rendimento, 0)}</Td>
-            <Td right bold>{c.decisao === 'SEM_COTACAO' ? '—' : brl(c.custoKg)}<div style={{ fontSize: 9.5, color: 'var(--muted)', fontWeight: 400 }}>{c.origem}</div></Td><Td><DecisaoBadge d={c.decisao} /></Td>
+            <Td right bold>{m && m.preco > 0 ? brl(c.custoKg) : '—'}<div style={{ fontSize: 9.5, color: 'var(--muted)', fontWeight: 400 }}>{c.origem}</div></Td><Td><DecisaoBadge d={c.decisao} /></Td>
             <Td right>{nfmt(Object.values(p.demanda || {}).reduce((a, b) => a + (Number(b) || 0), 0), 0)} kg</Td>
             <Td right>{podeEditar && <><button className="btn bo" style={{ padding: '3px 8px' }} onClick={() => setEd(JSON.parse(JSON.stringify(p)))}><Pencil size={12} /></button> <button className="btn bo" style={{ padding: '3px 8px', color: '#B91C1C' }} onClick={() => { if (confirm(`Inativar/remover "${p.nome}"? (produções já lançadas serão mantidas)`)) upd(x => ({ ...x, proteinas: x.proteinas.map(q => (q.id === p.id ? { ...q, ativo: false } : q)) }), 'Produto inativado', p.nome) }}><Trash2 size={12} /></button></>}</Td>
           </tr> })}</tbody>
       </Table>
       {ed && <Modal title={s.proteinas.some(p => p.id === ed.id) ? 'Editar proteína' : 'Nova proteína'} onClose={() => setEd(null)} footer={<><button className="btn bo" onClick={() => setEd(null)}>Cancelar</button><button className="btn bp" onClick={salvar}>Salvar</button></>}>
+        {!s.proteinas.some(p => p.id === ed.id) && <Row>
+          <Field label="Começar de um modelo (queijo, batata palha, camarão, peixe…)" hint="Preenche categoria, gramatura e rendimento típicos — ajuste aos seus números."><select className="sel" defaultValue="" onChange={e => { const m = MODELOS_PRODUTO.find(x => x.id === e.target.value); if (!m) return; let mpId = ed.mpId; if (m.mp) { const ex = s.materias.find(x => x.nome.toLowerCase() === m.mp.toLowerCase()); if (ex) mpId = ex.id; else { mpId = uid('mp'); const novo = { id: mpId, nome: m.mp, preco: 0, atualizadoEm: '' }; upd(x => ({ ...x, materias: [...x.materias, novo] }), 'Matéria-prima criada', m.mp) } } setEd({ ...ed, nome: m.nome || ed.nome, categoria: m.categoria || ed.categoria, corte: m.corte, tipo: m.tipo, gramatura: m.gramatura, rendimento: m.rendimento, mpId }) }}><option value="">— sem modelo —</option>{MODELOS_PRODUTO.map(m => <option key={m.id} value={m.id}>{m.nome || 'Outro item (em branco)'}</option>)}</select></Field>
+          <Field label="Ou criar nova matéria-prima"><input className="inp" placeholder="Ex.: Camarão VG, Tilápia inteira… (Enter)" onKeyDown={e => { if (e.key !== 'Enter') return; const v = (e.target as HTMLInputElement).value.trim(); if (!v) return; const id = uid('mp'); upd(x => ({ ...x, materias: [...x.materias, { id, nome: v, preco: 0, atualizadoEm: '' }] }), 'Matéria-prima criada', v); setEd({ ...ed, mpId: id }); (e.target as HTMLInputElement).value = '' }} /></Field>
+        </Row>}
         <Row><Field label="Código" w={120}><input className="inp" value={ed.codigo} onChange={e => setEd({ ...ed, codigo: e.target.value })} /></Field><Field label="Nome do produto"><input className="inp" value={ed.nome} onChange={e => setEd({ ...ed, nome: e.target.value })} placeholder="Ex.: Bife de frango 100 g" /></Field></Row>
         <Row>
-          <Field label="Categoria"><input className="inp" list="cats" value={ed.categoria} onChange={e => setEd({ ...ed, categoria: e.target.value })} /><datalist id="cats"><option>Frango</option><option>Bovino</option><option>Suíno</option><option>Peixe</option></datalist></Field>
+          <Field label="Categoria"><input className="inp" list="cats" value={ed.categoria} onChange={e => setEd({ ...ed, categoria: e.target.value })} /><datalist id="cats"><option>Frango</option><option>Bovino</option><option>Suíno</option><option>Peixe</option><option>Frutos do mar</option><option>Laticínios</option><option>Snacks / acompanhamentos</option><option>Hortifruti</option><option>Mercearia</option></datalist></Field>
           <Field label="Corte"><input className="inp" value={ed.corte} onChange={e => setEd({ ...ed, corte: e.target.value })} /></Field>
-          <Field label="Tipo de beneficiamento"><input className="inp" list="tipos" value={ed.tipo} onChange={e => setEd({ ...ed, tipo: e.target.value })} /><datalist id="tipos"><option>Bifes</option><option>Cubos</option><option>Moagem</option><option>Corte</option><option>Desossa</option></datalist></Field>
+          <Field label="Tipo de beneficiamento"><input className="inp" list="tipos" value={ed.tipo} onChange={e => setEd({ ...ed, tipo: e.target.value })} /><datalist id="tipos"><option>Bifes</option><option>Cubos</option><option>Moagem</option><option>Corte</option><option>Desossa</option><option>Fracionamento</option><option>Limpeza</option><option>Corte / filetagem</option><option>Beneficiamento</option></datalist></Field>
           <Field label="Gramatura (g) — 0 = a granel" w={150}><NumInp value={ed.gramatura} onChange={v => setEd({ ...ed, gramatura: v })} /></Field>
         </Row>
         <Row>
@@ -89,7 +93,7 @@ function ProteinasCad({ s, upd, podeEditar }: P) {
           <button className="btn bo" style={{ alignSelf: 'end', color: '#B91C1C' }} onClick={() => setEd({ ...ed, embalagens: ed.embalagens.filter((_, k) => k !== i) })}><Trash2 size={12} /></button></Row>)}
         <button className="btn bo" disabled={!s.embalagens.length} onClick={() => setEd({ ...ed, embalagens: [...(ed.embalagens || []), { embId: s.embalagens[0]?.id || '', qtdPorKg: 1 }] })}><Plus size={12} /> Adicionar embalagem/etiqueta</button>
         <div style={{ fontSize: 12, fontWeight: 700, margin: '14px 0 6px' }}>Demanda por loja (kg por semana)</div>
-        <Row>{LOJAS_BENEF.map(l => <Field key={l} label={l}><NumInp value={Number(ed.demanda?.[l]) || 0} onChange={v => setEd({ ...ed, demanda: { ...ed.demanda, [l]: v } })} /></Field>)}</Row>
+        <Row>{lojasDe(s).map(l => <Field key={l} label={l}><NumInp value={Number(ed.demanda?.[l]) || 0} onChange={v => setEd({ ...ed, demanda: { ...ed.demanda, [l]: v } })} /></Field>)}</Row>
         <label style={{ fontSize: 12.5 }}><input type="checkbox" checked={ed.ativo} onChange={e => setEd({ ...ed, ativo: e.target.checked })} /> Produto ativo</label>
       </Modal>}
     </Card>
@@ -181,6 +185,7 @@ function ColabsCad({ s, upd, podeEditar }: P) {
 // ───────── Parâmetros ─────────
 function ParamsCad({ s, upd, podeEditar }: P) {
   const [p, setP] = useState<Params>(s.params)
+  const [lojasTxt, setLojasTxt] = useState(lojasDe(s).join(', '))
   const campos: [keyof Params, string, string][] = [
     ['diasMes', 'Dias de produção por mês', ''], ['diasSemana', 'Dias de produção por semana', ''], ['semanas', 'Semanas no período-base (volume mensal = demanda semanal × semanas)', ''], ['jornadaHoras', 'Horas por jornada', ''],
     ['metaKgDia', 'Meta de produtividade (kg líquidos por colaborador/dia)', 'Estudo: 35'], ['margemEstreitaPct', 'Margem estreita: economia % abaixo da qual alerta', ''], ['tolPerdaPP', 'Tolerância de perda acima do padrão (p.p.)', ''], ['validadeCotacaoDias', 'Validade de preço/cotação (dias)', ''],
@@ -188,7 +193,8 @@ function ParamsCad({ s, upd, podeEditar }: P) {
   return (
     <Card title="Parâmetros do módulo (premissas)">
       <Row>{campos.map(([k, l, h]) => <Field key={k} label={l} hint={h}><NumInp value={p[k] as number} onChange={v => setP({ ...p, [k]: v })} /></Field>)}</Row>
-      {podeEditar && <button className="btn bp" onClick={() => { upd(x => ({ ...x, params: p }), 'Parâmetros alterados', Object.entries(p).filter(([k, v]) => (s.params as any)[k] !== v).map(([k, v]) => `${k}: ${(s.params as any)[k]} → ${v}`).join(' · ') || 'sem mudanças') }}>Salvar parâmetros</button>}
+      <Row><Field label="Lojas / centros de custo (separe por vírgula)" hint="Integração com as lojas do painel: aparecem na demanda por produto, na produção e nos rateios."><input className="inp" value={lojasTxt} onChange={e => setLojasTxt(e.target.value)} /></Field></Row>
+      {podeEditar && <button className="btn bp" onClick={() => { const nl = lojasTxt.split(',').map(x => x.trim()).filter(Boolean); if (nl.join() !== lojasDe(s).join()) upd(x => ({ ...x, lojas: nl }), 'Lojas alteradas', nl.join(', ')); upd(x => ({ ...x, params: p }), 'Parâmetros alterados', Object.entries(p).filter(([k, v]) => (s.params as any)[k] !== v).map(([k, v]) => `${k}: ${(s.params as any)[k]} → ${v}`).join(' · ') || 'sem mudanças') }}>Salvar parâmetros</button>}
       <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 10 }}>Toda alteração de premissa fica registrada em Relatórios → Histórico e auditoria (quem/quando/antes→depois).</div>
     </Card>
   )
@@ -273,7 +279,7 @@ function JornadaForm({ s, ed, setEd, onSave, isAdmin }: { s: BenefState; ed: Jor
             return <tr key={l.id} style={{ borderTop: '1px solid var(--border)' }}>
               <td style={{ padding: 3, minWidth: 190 }}><select className="sel" value={l.proteinaId} onChange={e => setL(l.id, { proteinaId: e.target.value, precoMP: 0 })}><option value="">— produto —</option>{s.proteinas.filter(p => p.ativo).map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></td>
               <td style={{ padding: 3, width: 96 }}><input className="inp" value={l.lote} onChange={e => setL(l.id, { lote: e.target.value })} /></td>
-              <td style={{ padding: 3, width: 118 }}><select className="sel" value={l.loja} onChange={e => setL(l.id, { loja: e.target.value })}>{[...LOJAS_BENEF, LOJA_COMPARTILHADO].map(x => <option key={x}>{x}</option>)}</select></td>
+              <td style={{ padding: 3, width: 118 }}><select className="sel" value={l.loja} onChange={e => setL(l.id, { loja: e.target.value })}>{[...lojasDe(s), LOJA_COMPARTILHADO].map(x => <option key={x}>{x}</option>)}</select></td>
               <td style={{ padding: 3, width: 92 }}><NumInp value={l.kgBruto} onChange={v => setL(l.id, { kgBruto: v })} /></td>
               <td style={{ padding: 3, width: 92 }}><NumInp value={l.kgLiquido} onChange={v => setL(l.id, { kgLiquido: v })} /></td>
               <td style={{ padding: 3, width: 72 }}><NumInp value={l.unidades} onChange={v => setL(l.id, { unidades: v })} /></td>

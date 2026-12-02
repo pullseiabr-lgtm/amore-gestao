@@ -71,6 +71,7 @@ export interface Audit { id: string; ts: string; user: string; acao: string; det
 
 export interface BenefState {
   v: 1
+  lojas?: string[]          // lojas/centros de custo (padrão = lojas do painel)
   params: Params
   materias: MateriaPrima[]
   cotacoes: Cotacao[]
@@ -402,7 +403,8 @@ export const simPadrao = (s: BenefState): SimEntrada => ({ dMP: 0, dComprado: 0,
 
 // ───────────────────────── rateio por loja ─────────────────────────
 export interface LojaRes { loja: string; kgMes: number; kgProduzido: number; mp: number; mo: number; emb: number; extras: number; custo: number; compra: number; eco: number; pct: number; custoKg: number }
-export function porLoja(s: BenefState, custos?: CustoProt[], lojas: string[] = [...LOJAS_BENEF]): LojaRes[] {
+export const lojasDe = (s: BenefState): string[] => (s.lojas && s.lojas.length ? s.lojas : [...LOJAS_BENEF])
+export function porLoja(s: BenefState, custos?: CustoProt[], lojas: string[] = lojasDe(s)): LojaRes[] {
   const cs = custos || custosTodas(s)
   const real = calcLinhas(s)
   return lojas.map(loja => {
@@ -475,6 +477,7 @@ export function normalizar(raw: any): BenefState {
   return {
     v: 1,
     params: { ...base.params, ...(raw.params || {}) },
+    lojas: Array.isArray(raw.lojas) && raw.lojas.length ? raw.lojas : undefined,
     materias: Array.isArray(raw.materias) ? raw.materias : base.materias,
     cotacoes: Array.isArray(raw.cotacoes) ? raw.cotacoes : [],
     historico: Array.isArray(raw.historico) ? raw.historico : [],
@@ -512,3 +515,14 @@ export function analiseDiaria(s: BenefState, f: Filtro = {}): DiaRes[] {
     return { ...o, custoKg: div(o.custo, o.kgLiquido), kgHora: div(o.kgLiquido, o.minutos / 60), colabs: cols, pctMeta: div(o.kgLiquido, s.params.metaKgDia * Math.max(1, cols)) * 100 }
   }).sort((a, b) => (a.data < b.data ? 1 : -1))
 }
+
+// ───────────── modelos de produto (qualquer item pode ser beneficiado/porcionado) ─────────────
+export interface ModeloProduto { id: string; nome: string; categoria: string; corte: string; tipo: string; gramatura: number; rendimento: number; mp: string }
+export const MODELOS_PRODUTO: ModeloProduto[] = [
+  { id: 'queijo', nome: 'Queijo fatiado/porcionado 200 g', categoria: 'Laticínios', corte: 'Fatiado', tipo: 'Fracionamento', gramatura: 200, rendimento: 97, mp: 'Queijo (peça)' },
+  { id: 'batata', nome: 'Batata palha porcionada 100 g', categoria: 'Snacks / acompanhamentos', corte: 'Porcionado', tipo: 'Fracionamento', gramatura: 100, rendimento: 100, mp: 'Batata palha (granel)' },
+  { id: 'camarao', nome: 'Camarão limpo (descascado)', categoria: 'Frutos do mar', corte: 'Limpeza / descasque', tipo: 'Limpeza', gramatura: 0, rendimento: 55, mp: 'Camarão inteiro' },
+  { id: 'peixe', nome: 'Filé de peixe porcionado 150 g', categoria: 'Peixe', corte: 'Filé', tipo: 'Corte / filetagem', gramatura: 150, rendimento: 45, mp: 'Peixe inteiro' },
+  { id: 'suino', nome: 'Bisteca / lombo suíno porcionado', categoria: 'Suíno', corte: 'Porcionado', tipo: 'Corte', gramatura: 150, rendimento: 85, mp: 'Lombo suíno' },
+  { id: 'outro', nome: '', categoria: '', corte: '', tipo: 'Beneficiamento', gramatura: 0, rendimento: 100, mp: '' },
+]

@@ -2,10 +2,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { Download, Factory, Printer, RefreshCw } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { useTheme } from '../../contexts/ThemeContext'
 import { useToast } from '../../hooks/useToast'
 import { fetchAppConfig, saveAppConfig } from '../../lib/db'
 import {
-  LOJAS_BENEF, alertas, brl, calcLinhas, capacidade, colabDe, comAudit, custosTodas, hojeISO, kgf, linhasFiltradas, nfmt, normalizar, pct, porLoja, projecao, resumo, seedState, simPadrao, simular, volumeMes,
+  lojasDe, alertas, brl, calcLinhas, capacidade, colabDe, comAudit, custosTodas, hojeISO, kgf, linhasFiltradas, nfmt, normalizar, pct, porLoja, projecao, resumo, seedState, simPadrao, simular, volumeMes,
 } from '../../lib/beneficiamento'
 import type { BenefState, Filtro, SimEntrada } from '../../lib/beneficiamento'
 import { CadastrosTab, ProducaoTab } from './Cadastros'
@@ -23,7 +24,7 @@ const ddmm = (d: string) => (d ? d.split('-').reverse().join('/') : '—')
 const isoDias = (n: number) => { const d = new Date(); d.setDate(d.getDate() - n); return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
 
 export default function BeneficiamentoPage() {
-  const { user, can, isOwner } = useAuth(); const { toast } = useToast()
+  const { user, can, isOwner } = useAuth(); const { toast } = useToast(); const { theme } = useTheme()
   const [s, setS] = useState<BenefState>(() => seedState())
   const ref = useRef(s)
   const [carregado, setCarregado] = useState(false)
@@ -37,8 +38,8 @@ export default function BeneficiamentoPage() {
 
   const carregar = useCallback(async () => {
     const raw = await fetchAppConfig<any>(CHAVE)
-    const n = normalizar(raw); ref.current = n; setS(n); setCarregado(true)
-  }, [])
+    const n = normalizar(raw); if (!n.lojas && theme.stores?.length) n.lojas = [...theme.stores]; ref.current = n; setS(n); setCarregado(true)
+  }, [theme.stores])
   useEffect(() => { carregar() }, [carregar])
 
   const gravar = useCallback((n: BenefState) => {
@@ -86,7 +87,7 @@ export default function BeneficiamentoPage() {
       <Field label="Período rápido" w={120}><select className="sel" onChange={e => periodo(e.target.value)} defaultValue="tudo"><option value="tudo">Tudo</option><option value="7">7 dias</option><option value="30">30 dias</option><option value="mes">Mês atual</option></select></Field>
       <Field label="De" w={135}><input className="inp" type="date" value={fil.ini} onChange={e => setFil({ ...fil, ini: e.target.value })} /></Field>
       <Field label="Até" w={135}><input className="inp" type="date" value={fil.fim} onChange={e => setFil({ ...fil, fim: e.target.value })} /></Field>
-      <Field label="Loja" w={130}><select className="sel" value={fil.loja} onChange={e => setFil({ ...fil, loja: e.target.value })}><option value="">Todas</option>{[...LOJAS_BENEF, 'Compartilhado'].map(l => <option key={l}>{l}</option>)}</select></Field>
+      <Field label="Loja" w={130}><select className="sel" value={fil.loja} onChange={e => setFil({ ...fil, loja: e.target.value })}><option value="">Todas</option>{[...lojasDe(s), 'Compartilhado'].map(l => <option key={l}>{l}</option>)}</select></Field>
       <Field label="Proteína" w={170}><select className="sel" value={fil.protId} onChange={e => setFil({ ...fil, protId: e.target.value })}><option value="">Todas</option>{s.proteinas.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}</select></Field>
       <Field label="Colaborador" w={170}><select className="sel" value={fil.colabId} onChange={e => setFil({ ...fil, colabId: e.target.value })}><option value="">Todos</option>{s.colaboradores.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
       <button className="btn bo" onClick={() => setFil({ ini: '', fim: '', loja: '', colabId: '', protId: '' })}>Limpar</button>
@@ -159,6 +160,18 @@ function Dashboard({ s, custos, cap, proj, res, filtro }: { s: BenefState; custo
         </KpiGrid>
       </Card>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(330px,1fr))', gap: 14 }}>
+        <Card title="Custo do quilo de cada produto (R$/kg)" pad={0} style={{ gridColumn: '1 / -1' }}>
+          <Table min={900}>
+            <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th><Th>Fornecedor</Th><Th right>Matéria-prima bruta/kg</Th><Th right>MP ajustada ao rendimento</Th><Th right>Mão de obra/kg</Th><Th right>Embal. + extras/kg</Th><Th right>CUSTO DO KG FINAL</Th><Th right>Comprado pronto/kg</Th><Th right>Custo/unid.</Th></tr></thead>
+            <tbody>{custos.map(c => (
+              <tr key={c.prot.id} style={{ borderTop: '1px solid var(--border)' }}>
+                <Td bold>{c.prot.nome}</Td><Td>{c.fornMP || '—'}</Td>
+                <Td right>{c.mpPreco > 0 ? brl(c.mpPreco) : <span style={{ color: '#B45309' }}>informar</span>}</Td>
+                <Td right>{c.mpPreco > 0 ? brl(c.mpAjKg) : '—'}</Td><Td right>{brl(c.moKg)}</Td><Td right>{brl(c.embKg + c.extrasKg)}</Td>
+                <Td right bold>{c.mpPreco > 0 ? brl(c.custoKg) : '—'}</Td><Td right>{c.comprado > 0 ? brl(c.comprado) : '—'}</Td><Td right>{c.custoUn > 0 && c.mpPreco > 0 ? brl(c.custoUn) : '—'}</Td>
+              </tr>))}</tbody>
+          </Table>
+        </Card>
         <Card title="Comprar × beneficiar — custo por kg"><GroupCols cats={cot.map(c => c.prot.nome)} series={[{ nome: 'Comprado pronto', cor: COR.ouro, valores: cot.map(c => c.comprado) }, { nome: 'Beneficiado internamente', cor: COR.bordo, valores: cot.map(c => c.custoKg) }]} fmt={v => v.toFixed(2)} /></Card>
         <Card title="Economia por loja / mês"><HBars items={lojas.map(l => ({ l: l.loja, v: l.eco, t: brl(l.eco), c: COR.azul }))} /></Card>
         <Card title="Decisão por proteína">
@@ -179,7 +192,7 @@ function Comparativo({ s, custos, proj }: { s: BenefState; custos: Custos; proj:
     <div style={{ display: 'grid', gap: 14 }}>
       <Card title="Comparativo por proteína — custo real de beneficiar × preço de comprar pronto" pad={0}>
         <Table min={1650}>
-          <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th><Th>Forn. matéria-prima</Th><Th right>MP bruta/kg</Th><Th right>MP ajustada</Th><Th right>Mão de obra</Th><Th right>Embal.</Th><Th right>Outros</Th><Th right>Custo interno/kg</Th><Th>Forn. pronto</Th><Th right>Comprado/kg</Th><Th right>Custo do bife (interno)</Th><Th right>Preço do bife (comprado)</Th><Th right>Economia/bife</Th><Th right>Economia/kg</Th><Th right>% redução</Th><Th>Decisão</Th><Th right>Perda máx.</Th><Th>Origem</Th></tr></thead>
+          <thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th><Th>Forn. matéria-prima</Th><Th right>MP bruta/kg</Th><Th right>MP ajustada</Th><Th right>Mão de obra</Th><Th right>Embal.</Th><Th right>Outros</Th><Th right>Custo interno/kg</Th><Th>Forn. pronto</Th><Th right>Comprado/kg</Th><Th right>Custo da unidade (interno)</Th><Th right>Preço da unidade (comprada)</Th><Th right>Economia/unidade</Th><Th right>Economia/kg</Th><Th right>% redução</Th><Th>Decisão</Th><Th right>Perda máx.</Th><Th>Origem</Th></tr></thead>
           <tbody>{custos.map(c => { const sc = c.decisao === 'SEM_COTACAO'
             return <tr key={c.prot.id} style={{ borderTop: '1px solid var(--border)' }}><Td bold>{c.prot.nome}</Td><Td>{c.fornMP || '—'}</Td><Td right>{c.mpPreco > 0 ? brl(c.mpPreco) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td right>{brl(c.mpAjKg)}</Td><Td right>{brl(c.moKg)}</Td><Td right>{brl(c.embKg)}</Td><Td right>{brl(c.extrasKg)}</Td><Td right bold>{brl(c.custoKg)}</Td>
               <Td>{c.fornPronto || '—'}</Td><Td right>{c.comprado > 0 ? brl(c.comprado) : <span style={{ color: '#B45309' }}>informar</span>}</Td><Td right bold>{c.custoUn ? brl(c.custoUn) : '—'}</Td><Td right>{c.custoUnComprado ? brl(c.custoUnComprado) : '—'}</Td><Td right bold cor={sc || !c.custoUn ? undefined : c.ecoUn >= 0 ? '#166534' : '#B91C1C'}>{sc || !c.custoUn ? '—' : brl(c.ecoUn)}</Td><Td right bold cor={sc ? undefined : c.ecoKg >= 0 ? '#166534' : '#B91C1C'}>{sc ? '—' : brl(c.ecoKg)}</Td><Td right bold cor={sc ? undefined : c.pctRed >= 0 ? '#166534' : '#B91C1C'}>{sc ? '—' : pct(c.pctRed)}</Td><Td><DecisaoBadge d={c.decisao} /></Td>
@@ -220,11 +233,11 @@ function Lojas({ s, custos }: { s: BenefState; custos: Custos }) {
   const lojas = useMemo(() => porLoja(s, custos), [s, custos])
   const real = useMemo(() => {
     const L = calcLinhas(s)
-    return LOJAS_BENEF.map(l => { const rs = L.filter(c => c.linha.loja === l); const kg = rs.reduce((a, c) => a + c.linha.kgLiquido, 0); const custo = rs.reduce((a, c) => a + c.total, 0); const mo = rs.reduce((a, c) => a + c.mo, 0); const emb = rs.reduce((a, c) => a + c.emb, 0)
+    return lojasDe(s).map(l => { const rs = L.filter(c => c.linha.loja === l); const kg = rs.reduce((a, c) => a + c.linha.kgLiquido, 0); const custo = rs.reduce((a, c) => a + c.total, 0); const mo = rs.reduce((a, c) => a + c.mo, 0); const emb = rs.reduce((a, c) => a + c.emb, 0)
       const comp = rs.reduce((a, c) => a + (c.prot && c.prot.precoComprado > 0 ? c.prot.precoComprado * c.linha.kgLiquido : 0), 0); const custoCot = rs.reduce((a, c) => a + (c.prot && c.prot.precoComprado > 0 ? c.total : 0), 0)
       return { loja: l, kg, custo, mo, emb, comp, eco: comp - custoCot, pct: comp > 0 ? (comp - custoCot) / comp * 100 : 0 } })
   }, [s])
-  const ranking = LOJAS_BENEF.map(l => ({ l, v: s.proteinas.reduce((a, p) => a + volumeMes(p, s, l), 0) })).sort((a, b) => b.v - a.v)
+  const ranking = lojasDe(s).map(l => ({ l, v: s.proteinas.reduce((a, p) => a + volumeMes(p, s, l), 0) })).sort((a, b) => b.v - a.v)
   const totKg = ranking.reduce((a, r) => a + r.v, 0) || 1
   return (
     <div style={{ display: 'grid', gap: 14 }}>
@@ -243,8 +256,8 @@ function Lojas({ s, custos }: { s: BenefState; custos: Custos }) {
         <Card title="Economia por loja / mês"><HBars items={lojas.map(l => ({ l: l.loja, v: l.eco, t: brl(l.eco), c: COR.verde }))} /></Card>
       </div>
       <Card title="Consumo por loja × proteína (kg/mês)" pad={0}>
-        <Table min={560}><thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th>{LOJAS_BENEF.map(l => <Th key={l} right>{l}</Th>)}<Th right>Total</Th></tr></thead>
-          <tbody>{s.proteinas.filter(p => p.ativo).map(p => <tr key={p.id} style={{ borderTop: '1px solid var(--border)' }}><Td bold>{p.nome}</Td>{LOJAS_BENEF.map(l => <Td key={l} right>{nfmt(volumeMes(p, s, l), 0)}</Td>)}<Td right bold>{nfmt(volumeMes(p, s), 0)}</Td></tr>)}</tbody></Table>
+        <Table min={560}><thead><tr style={{ background: 'var(--bordo-bg)' }}><Th>Produto</Th>{lojasDe(s).map(l => <Th key={l} right>{l}</Th>)}<Th right>Total</Th></tr></thead>
+          <tbody>{s.proteinas.filter(p => p.ativo).map(p => <tr key={p.id} style={{ borderTop: '1px solid var(--border)' }}><Td bold>{p.nome}</Td>{lojasDe(s).map(l => <Td key={l} right>{nfmt(volumeMes(p, s, l), 0)}</Td>)}<Td right bold>{nfmt(volumeMes(p, s), 0)}</Td></tr>)}</tbody></Table>
       </Card>
     </div>
   )

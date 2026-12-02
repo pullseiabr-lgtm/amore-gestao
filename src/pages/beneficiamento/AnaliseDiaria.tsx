@@ -59,7 +59,7 @@ export default function AnaliseDiariaTab({ s }: { s: BenefState }) {
                     </>
                   } detalhe={
                     <Table min={1150}>
-                      <thead><tr style={{ color: 'var(--muted)' }}><Th>Produto</Th><Th>Lote</Th><Th>Loja</Th><Th>Forn. matéria-prima</Th><Th right>Kg líq.</Th><Th right>Bifes/un. (aprox.)</Th><Th right>Rend.</Th><Th right>Custo/kg</Th><Th right>Custo de cada bife</Th><Th>Forn. pronto</Th><Th right>Preço do bife comprado</Th><Th right>Economia/bife</Th></tr></thead>
+                      <thead><tr style={{ color: 'var(--muted)' }}><Th>Produto</Th><Th>Lote</Th><Th>Loja</Th><Th>Forn. matéria-prima</Th><Th right>Kg líq.</Th><Th right>Unidades/porções (aprox.)</Th><Th right>Rend.</Th><Th right>Custo/kg</Th><Th right>Custo de cada unidade (bife/porção)</Th><Th>Forn. pronto</Th><Th right>Preço da unidade comprada</Th><Th right>Economia/unidade</Th></tr></thead>
                       <tbody>{d.linhas.map(l => (
                         <tr key={l.c.linha.id} style={{ borderTop: '1px solid var(--border)' }}>
                           <Td bold>{l.c.prot?.nome}</Td><Td>{l.c.linha.lote || '—'}</Td><Td>{l.c.linha.loja}</Td><Td>{mpDe(s, l.c.prot?.mpId || '')?.fornecedor || '—'}</Td>
