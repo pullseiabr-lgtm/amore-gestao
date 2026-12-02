@@ -248,6 +248,11 @@ for (const r of Object.keys(ROLE_PERMISSIONS)) {
   ROLE_PERMISSIONS[r]['plantao'] = (r === 'admin' || r === 'super_admin') ? { view: true, create: true, edit: true, delete: true, export: true } : { view: false, create: false, edit: false, delete: false, export: false }
 }
 
+// Módulo "Central de Beneficiamento" — admin/super_admin (donos têm acesso total por isOwner)
+for (const r of Object.keys(ROLE_PERMISSIONS)) {
+  ROLE_PERMISSIONS[r]['beneficiamento'] = (r === 'admin' || r === 'super_admin') ? { view: true, create: true, edit: true, delete: true, export: true } : { view: false, create: false, edit: false, delete: false, export: false }
+}
+
 // Módulo "Controle de Alimentação" — admin/super_admin; demais por e-mail (canAlimentacao, no AuthContext)
 for (const r of Object.keys(ROLE_PERMISSIONS)) {
   ROLE_PERMISSIONS[r]['alimentacao'] = (r === 'admin' || r === 'super_admin') ? { view: true, create: true, edit: true, delete: true, export: true } : { view: false, create: false, edit: false, delete: false, export: false }

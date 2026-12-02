@@ -4,6 +4,7 @@ const TELAS: { id: string; l: string }[] = [
   { id: 'custos', l: '💰 Custo' },
   { id: 'compras-consumo', l: '⚖️ Compras × Consumo' },
   { id: 'gestao-perdas', l: '⚠️ Perdas' },
+  { id: 'beneficiamento', l: '🥩 Beneficiamento' },
   { id: 'central-alertas', l: '🚨 Alertas' },
 ]
 export default function GestaoNav({ active }: { active: string }) {

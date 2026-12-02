@@ -40,6 +40,7 @@ import PainelGestaoPage from './pages/gestao/PainelGestaoPage'
 import CustosPage from './pages/custos/CustosPage'
 import ComprasConsumoPage from './pages/compras-consumo/ComprasConsumoPage'
 import GestaoPerdasPage from './pages/perdas/GestaoPerdasPage'
+import BeneficiamentoPage from './pages/beneficiamento/BeneficiamentoPage'
 import CentralAlertasPage from './pages/alertas-gestao/CentralAlertasPage'
 import RequisoesAutomaticasPage from './pages/requisicoes/RequisoesAutomaticasPage'
 import FluxoSuprimentosPage from './pages/suprimentos/FluxoSuprimentosPage'
@@ -104,6 +105,7 @@ export type PageId =
   | 'custos'
   | 'compras-consumo'
   | 'gestao-perdas'
+  | 'beneficiamento'
   | 'central-alertas'
   | 'req-automaticas'
   | 'pipeline-suprimentos'
@@ -181,6 +183,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   'custos': 'Custo por Produto',
   'compras-consumo': 'Compras × Consumo',
   'gestao-perdas': 'Gestão de Perdas',
+  beneficiamento: 'Central de Beneficiamento',
   'central-alertas': 'Central de Alertas',
   'req-automaticas': 'Requisições Automáticas',
   'pipeline-suprimentos': 'Pipeline de Suprimentos',
@@ -285,6 +288,7 @@ function PageContent({ page }: { page: PageId }) {
     case 'custos': return <CustosPage />
     case 'compras-consumo': return <ComprasConsumoPage />
     case 'gestao-perdas': return <GestaoPerdasPage />
+    case 'beneficiamento': return <BeneficiamentoPage />
     case 'central-alertas': return <CentralAlertasPage />
     case 'req-automaticas': return <RequisoesAutomaticasPage />
     case 'pipeline-suprimentos': return <FluxoSuprimentosPage />
