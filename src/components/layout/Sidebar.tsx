@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { LayoutDashboard, FileText, Trophy, Megaphone, TrendingUp, ShoppingCart, DollarSign, ChefHat, Coffee, Users, Settings, LogOut, Home, Package, ChevronDown, ChevronRight, Building2, ClipboardList, ClipboardCheck, ListChecks, UtensilsCrossed, Tag, BarChart2, AlertTriangle, Monitor, Zap, Activity, Bot, Calendar, Bell, CheckCircle2, ArrowLeftRight, Wallet, Truck, Brain, Target, Inbox, QrCode, Star, Ticket, Heart, Globe, Sparkles, Layers, Scale, Siren, CreditCard, Receipt, RefreshCw, CalendarDays, BookOpen, FileSpreadsheet, Gauge, LineChart } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
+import { Search, X } from 'lucide-react'
 import { canApproveReq } from '../../lib/permissions'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useLoja } from '../../contexts/LojaContext'
@@ -176,6 +177,15 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
   const isComprasGroup = (p: string) => p === 'pipeline-suprimentos' || p === 'dashboard-suprimentos' || p === 'lista-padrao' || p === 'compras' || p === 'requisicoes' || p === 'requisicoes-status' || p === 'cotacao' || p === 'pedidos' || p === 'ciclo-compras' || p === 'relatorio-diario' || p === 'requisicao-inteligente' || p === 'req-checklist' || p === 'analise-semanal' || p === 'inteligencia-compras' || p === 'entregas' || p === 'req-automaticas' || p === 'estoque' || p === 'transferencias' || p === 'fornecedores' || p === 'compras-agente'
   const isRelatoriosGroup = (p: string) => p === 'relatorio-cvl' || p === 'ruptura' || p === 'market'
 
+  const [busca, setBusca] = useState('')
+  const normB = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '')
+  const resultados = (() => {
+    const q = normB(busca.trim()); if (!q) return [] as { m: NavItem; grupo: string }[]
+    const grupos: [string, NavItem[]][] = [['Módulos', MENU_TOP], ['Gestão', GESTAO_SUBMENU], ['Produtos', PRODUTOS_SUBMENU], ['Compras & Estoque', [...COMPRAS_SUBMENU, { id: 'requisicao-nova', label: 'Nova Requisição', icon: null, perm: 'requisicoes' }, { id: 'gestao-lista', label: 'Gestão da Lista de Compras', icon: null, perm: 'requisicoes' }]], ['Relatórios', RELATORIOS_SUBMENU], ['Geral', MENU_BOTTOM]]
+    const out: { m: NavItem; grupo: string }[] = []
+    grupos.forEach(([g, arr]) => arr.forEach(m => { if (normB(stripEmoji(m.label)).includes(q) && can(['plantao', 'alimentacao', 'beneficiamento'].includes(m.id) ? m.id : (m.perm ?? m.id), 'view')) out.push({ m, grupo: g }) }))
+    return out
+  })()
   const [gestaoOpen, setGestaoOpen] = useState(isGestaoGroup(activePage))
   const [produtosOpen, setProdutosOpen] = useState(isProdutosGroup(activePage))
   const [comprasOpen, setComprasOpen] = useState(isComprasGroup(activePage))
@@ -256,6 +266,24 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
           ) : (
           <>
           <div className="sb-sec">Módulos</div>
+          <div style={{ position: 'relative', margin: '2px 10px 8px' }}>
+            <Search size={13} style={{ position: 'absolute', left: 9, top: 9, opacity: .55 }} />
+            <input value={busca} onChange={e => setBusca(e.target.value)} placeholder="Buscar módulo…" aria-label="Buscar módulo" onKeyDown={e => { if (e.key === 'Escape') setBusca(''); if (e.key === 'Enter' && resultados[0]) { onNav(resultados[0].m.id, resultados[0].m.label); setBusca('') } }} style={{ width: '100%', padding: '7px 28px 7px 28px', borderRadius: 9, border: '1px solid var(--border)', fontSize: 12.5, background: 'var(--card, #fff)', boxSizing: 'border-box' }} />
+            {busca && <button onClick={() => setBusca('')} title="Limpar" style={{ position: 'absolute', right: 6, top: 5, border: 'none', background: 'transparent', cursor: 'pointer', padding: 2 }}><X size={14} /></button>}
+          </div>
+          {busca.trim() && (
+            <div>
+              {resultados.length === 0 && <div style={{ padding: '8px 16px', fontSize: 12, opacity: .7 }}>Nenhum módulo encontrado.</div>}
+              {resultados.map(({ m, grupo }) => (
+                <div key={m.id} className={'nav-item' + (activePage === m.id ? ' active' : '')} onClick={() => { onNav(m.id, m.label); setBusca('') }}>
+                  {m.icon ? navIcon(m) : <ClipboardList size={16} />}
+                  <span style={{ flex: 1 }}>{stripEmoji(m.label)}</span>
+                  <span style={{ fontSize: 9.5, opacity: .6 }}>{grupo}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          <div style={{ display: busca.trim() ? 'none' : undefined }}>
 
           {/* Itens superiores */}
           {MENU_TOP.filter(m => can(m.perm ?? m.id, 'view')).map(m => (
@@ -476,6 +504,7 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
               ))}
             </>
           )}
+          </div>
           </>
           )}
         </nav>
