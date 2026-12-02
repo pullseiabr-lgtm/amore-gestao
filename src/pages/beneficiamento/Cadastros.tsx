@@ -5,6 +5,7 @@ import {
   hojeISO, mpDe, nfmt, pct, protDe, uid,
 } from '../../lib/beneficiamento'
 import type { BenefState, Colaborador, Cotacao, Embalagem, Jornada, Linha, Metodo, MateriaPrima, Params, Proteina } from '../../lib/beneficiamento'
+import TransferirModal from './Transferir'
 import { Card, DecisaoBadge, Field, Modal, NumInp, Row, Table, Tabs, Td, Th, Vazio } from './ui'
 
 export type Upd = (fn: (s: BenefState) => BenefState, acao?: string, detalhe?: string) => void
@@ -206,6 +207,7 @@ const lotePadrao = (data: string, n: number) => 'L' + data.replace(/-/g, '').sli
 
 export function ProducaoTab({ s, upd, podeEditar, isAdmin, usuario, fil }: P & { isAdmin: boolean; usuario: string; fil: { ini: string; fim: string; loja: string; colabId: string; protId: string } }) {
   const [ed, setEd] = useState<Jornada | null>(null)
+  const [trJ, setTrJ] = useState<Jornada | null>(null)
   const linhasAll = useMemo(() => calcLinhas(s), [s])
   const lista = useMemo(() => s.jornadas.filter(j => (!fil.ini || j.data >= fil.ini) && (!fil.fim || j.data <= fil.fim) && (!fil.colabId || j.colabId === fil.colabId) && (!fil.loja || j.linhas.some(l => l.loja === fil.loja)) && (!fil.protId || j.linhas.some(l => l.proteinaId === fil.protId))).sort((a, b) => (a.data < b.data ? 1 : -1)), [s.jornadas, fil])
   const nova = () => { const data = hojeISO(); setEd({ id: uid('j'), data, colabId: s.colaboradores.find(c => c.ativo)?.id || '', metodo: 'tempo', horas: s.params.jornadaHoras, conferente: '', fechada: false, criadoPor: usuario, criadoEm: new Date().toISOString(), linhas: [{ ...linhaVazia(), lote: lotePadrao(data, 1) }] }) }
@@ -219,16 +221,18 @@ export function ProducaoTab({ s, upd, podeEditar, isAdmin, usuario, fil }: P & {
                 <b>{ddmm(j.data)}</b><span>{colabDe(s, j.colabId)?.nome || '⚠ sem colaborador'}</span><span style={{ fontSize: 11, color: 'var(--muted)' }}>rateio: {METODOS.find(m => m.v === j.metodo)?.l}</span>
                 <span style={{ marginLeft: 'auto', fontSize: 12 }}>{nfmt(br)} kg bruto → <b>{nfmt(kg)} kg</b> · {nfmt(min / 60)} h · MO {brl(mo)} · total <b>{brl(tot)}</b> · {brl(kg > 0 ? tot / kg : 0)}/kg</span>
                 {j.fechada && <span style={{ fontSize: 10.5, background: '#E5E7EB', borderRadius: 10, padding: '1px 8px' }}>🔒 fechada</span>}
+                {podeEditar && <button className="btn bo" style={{ padding: '3px 8px' }} title="Gerar transferências para as lojas de destino" onClick={() => setTrJ(j)}>🔄 Transferir p/ lojas</button>}
                 {podeEditar && (!j.fechada || isAdmin) && <button className="btn bo" style={{ padding: '3px 8px' }} onClick={() => setEd(JSON.parse(JSON.stringify(j)))}><Pencil size={12} /></button>}
                 {podeEditar && <button className="btn bo" style={{ padding: '3px 8px', color: '#B91C1C' }} onClick={() => { if (j.fechada && !isAdmin) return alert('Jornada fechada: só administrador pode reabrir/excluir.'); if (confirm('Excluir esta jornada e suas linhas? A ação fica na auditoria.')) upd(x => ({ ...x, jornadas: x.jornadas.filter(k => k.id !== j.id) }), 'Jornada excluída', `${j.data} · ${ls.length} linhas · ${nfmt(kg)} kg`) }}><Trash2 size={12} /></button>}
               </div>
               <Table min={820}><thead><tr style={{ color: 'var(--muted)' }}><Th>Lote</Th><Th>Produto</Th><Th>Loja</Th><Th right>Bruto</Th><Th right>Líquido</Th><Th right>Rend.</Th><Th right>Min</Th><Th right>MO rateada</Th><Th right>Custo total</Th><Th right>Custo/kg</Th><Th right>Custo/un</Th></tr></thead>
                 <tbody>{ls.map(c => { const perdaAlta = c.prot && c.prot.rendimento > 0 && (100 - c.rend) > (100 - c.prot.rendimento) + s.params.tolPerdaPP
-                  return <tr key={c.linha.id} style={{ borderTop: '1px solid var(--border)' }}><Td>{c.linha.lote || '—'}</Td><Td bold>{c.prot?.nome || '⚠ produto'}</Td><Td>{c.linha.loja || '⚠'}</Td><Td right>{nfmt(c.linha.kgBruto, 2)}</Td><Td right>{nfmt(c.linha.kgLiquido, 2)}</Td>
+                  return <tr key={c.linha.id} style={{ borderTop: '1px solid var(--border)' }}><Td>{c.linha.lote || '—'}</Td><Td bold>{c.prot?.nome || '⚠ produto'}</Td><Td>{c.linha.loja || '⚠'}{c.linha.transferencia && <span title="Transferência gerada" style={{ marginLeft: 4, fontSize: 10, background: '#DCFCE7', color: '#166534', borderRadius: 8, padding: '0 5px' }}>TR-{c.linha.transferencia.numero}</span>}</Td><Td right>{nfmt(c.linha.kgBruto, 2)}</Td><Td right>{nfmt(c.linha.kgLiquido, 2)}</Td>
                     <Td right cor={perdaAlta ? '#B91C1C' : undefined} bold={perdaAlta}>{pct(c.rend)}{perdaAlta && ' ⚠'}</Td><Td right>{c.linha.minutos || '—'}</Td><Td right>{brl(c.mo)} <span style={{ color: 'var(--muted)', fontSize: 10.5 }}>({pct(c.moPct * 100, 0)})</span></Td><Td right>{brl(c.total)}</Td><Td right bold>{brl(c.custoKg)}</Td><Td right>{c.custoUn ? brl(c.custoUn) : '—'}</Td></tr> })}</tbody></Table>
               {j.conferente && <div style={{ fontSize: 11, color: 'var(--muted)' }}>Conferente: {j.conferente} · lançado por {j.criadoPor}</div>}
             </div> })}</div>}
       </Card>
+      {trJ && <TransferirModal s={s} j={trJ} upd={upd} usuario={usuario} onClose={() => setTrJ(null)} />}
       {ed && <JornadaForm s={s} ed={ed} setEd={setEd} isAdmin={isAdmin} onSave={() => {
         const e = ed
         if (!e.colabId) return alert('Selecione o colaborador — sem ele o custo de mão de obra não pode ser ratado.')

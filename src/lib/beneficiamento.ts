@@ -61,6 +61,7 @@ export interface Linha {
   unidades: number; gramReal: number; minutos: number
   embalagensRs: number; insumosRs: number
   manualPct: number; precoMP: number; obs: string
+  transferencia?: { id: string; numero: number }   // transferência gerada a partir desta linha
 }
 export interface Jornada {
   id: string; data: string; colabId: string; metodo: Metodo; horas: number
