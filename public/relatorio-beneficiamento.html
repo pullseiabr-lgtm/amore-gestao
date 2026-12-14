@@ -41,7 +41,7 @@ tr.tot td{font-weight:800;border-top:2px solid var(--border)}
 import * as B from './benef-engine.js'
 const SB='https://xdwnsqkzgopymufsuccr.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhkd25zcWt6Z29weW11ZnN1Y2NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNjk5NjIsImV4cCI6MjA5Mzc0NTk2Mn0.WXT4cSJuTBMIYYinpfX76eTVPUeDT7qFtyLmhCh89zk'
-const H={apikey:KEY,Authorization:'Bearer '+KEY}
+const sb=B.createClient(SB,KEY) // usa a sessão do painel já aberta neste navegador
 const q=new URLSearchParams(location.search)
 const hoje=()=>{const d=new Date();return new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10)}
 const DATA=/^\d{4}-\d{2}-\d{2}$/.test(q.get('data')||'')?q.get('data'):hoje()
@@ -55,9 +55,15 @@ const cls=v=>v>=0?'pos':'neg'
 const app=document.getElementById('app')
 
 async function main(){
-  let raw=null
-  try{const r=await fetch(SB+'/rest/v1/app_config?chave=eq.benef_dados&select=valor',{headers:H});const j=await r.json();raw=j&&j[0]?j[0].valor:null}catch(e){}
-  const s=B.normalizar(raw)
+  const semAcesso=motivo=>{app.innerHTML='<div class="msg"><b>Relatório restrito</b><br>'+motivo+'<br><br><a class="btn pri" href="/?page=beneficiamento">Entrar no painel</a><br><br><span class="sub">Depois de entrar, volte a abrir este link no mesmo navegador.</span></div>'}
+  const {data:{session}}=await sb.auth.getSession()
+  if(!session)return semAcesso('Este relatório traz custos de mão de obra e exige login.')
+  const pode=await sb.rpc('benef_pode')
+  if(pode.error||!pode.data)return semAcesso('Seu usuário não tem permissão para ver os custos do beneficiamento (somente administradores).')
+  const [cfg,col]=await Promise.all([sb.from('app_config').select('valor').eq('chave','benef_dados'),sb.from('benef_colaboradores').select('dados')])
+  if(cfg.error||col.error)throw new Error((cfg.error||col.error).message)
+  const s=B.normalizar(cfg.data[0]&&cfg.data[0].valor)
+  s.colaboradores=col.data.map(x=>x.dados)
   const dia=B.analiseDiaria(s,{ini:DATA,fim:DATA})[0]
   const mes=B.resumo(s,{ini:DATA.slice(0,8)+'01',fim:DATA})
   const meta=s.params.metaKgDia

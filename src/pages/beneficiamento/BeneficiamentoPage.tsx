@@ -5,10 +5,11 @@ import { useAuth } from '../../contexts/AuthContext'
 import { useTheme } from '../../contexts/ThemeContext'
 import { useToast } from '../../hooks/useToast'
 import { fetchAppConfig, saveAppConfig } from '../../lib/db'
+import { carregarColaboradores, salvarColaboradores } from '../../lib/beneficiamentoColab'
 import {
   lojasDe, alertas, brl, calcLinhas, capacidade, colabDe, comAudit, custosTodas, hojeISO, kgf, linhasFiltradas, nfmt, normalizar, pct, porLoja, projecao, resumo, seedState, simPadrao, simular, volumeMes,
 } from '../../lib/beneficiamento'
-import type { BenefState, Filtro, SimEntrada } from '../../lib/beneficiamento'
+import type { BenefState, Colaborador, Filtro, SimEntrada } from '../../lib/beneficiamento'
 import { CadastrosTab, ProducaoTab } from './Cadastros'
 import AnaliseDiariaTab from './AnaliseDiaria'
 import type { Upd } from './Cadastros'
@@ -36,9 +37,13 @@ export default function BeneficiamentoPage() {
   const podeEditar = carregado && (isOwner || can("beneficiamento", "edit") || user?.role === "admin" || user?.role === "super_admin")
   const isAdmin = isOwner || user?.role === 'admin' || user?.role === 'super_admin'
 
+  const colabs = useRef<Colaborador[] | null>(null) // null = sem acesso aos dados de colaborador (não sobrescrever)
   const carregar = useCallback(async () => {
-    const raw = await fetchAppConfig<any>(CHAVE)
-    const n = normalizar(raw); if (!n.lojas && theme.stores?.length) n.lojas = [...theme.stores]; ref.current = n; setS(n); setCarregado(true)
+    const [raw, cs] = await Promise.all([fetchAppConfig<any>(CHAVE), carregarColaboradores()])
+    const n = normalizar(raw); if (!n.lojas && theme.stores?.length) n.lojas = [...theme.stores]
+    colabs.current = cs
+    n.colaboradores = cs ?? n.colaboradores.map(c => ({ ...c, salario: 0, encargos: 0, beneficios: 0, transporte: 0, outros: 0 }))
+    ref.current = n; setS(n); setCarregado(true)
   }, [theme.stores])
   useEffect(() => { carregar() }, [carregar])
 
@@ -46,7 +51,13 @@ export default function BeneficiamentoPage() {
     if (timer.current) clearTimeout(timer.current)
     setSalvando('salvando')
     timer.current = setTimeout(async () => {
-      try { await saveAppConfig(CHAVE, n); setSalvando('ok') } catch { setSalvando('erro'); toast('Não foi possível salvar no servidor.', 'error') }
+      try {
+        // dados de colaborador vão só para a tabela protegida; o app_config (público) não os recebe
+        const { colaboradores, ...publico } = n
+        await saveAppConfig(CHAVE, publico)
+        if (colabs.current) { await salvarColaboradores(colaboradores, colabs.current); colabs.current = colaboradores }
+        setSalvando('ok')
+      } catch { setSalvando('erro'); toast('Não foi possível salvar no servidor.', 'error') }
     }, 500)
   }, [toast])
   const upd: Upd = useCallback((fn, acao, detalhe) => {

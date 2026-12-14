@@ -128,8 +128,8 @@ export function seedState(): BenefState {
       prot('p-bola', 'PROT-009', 'Bola p/ carne seca', 'Bovino', 'Bola', 0, mpBola, 0, 85, 'Corte', dem(0, 5, 0)),
     ],
     colaboradores: [
-      // Custo gerencial do estudo: R$ 2.933,52/mês (piso 1.776,50 + FGTS/13º/férias + saúde + alimentação + passagem − desconto + reserva rescisão)
-      { id: 'c-central', nome: 'Colaborador do beneficiamento (Central)', salario: 1776.5, encargos: 515.11, beneficios: 291.5, transporte: 400, outros: -49.59, ativo: true },
+      // Salário e encargos NÃO ficam no código (repositório e bundle são públicos): vêm da tabela protegida benef_colaboradores.
+      { id: 'c-central', nome: 'Colaborador do beneficiamento (Central)', salario: 0, encargos: 0, beneficios: 0, transporte: 0, outros: 0, ativo: true },
     ],
     jornadas: [],
     audit: [{ id: 'a0', ts: new Date().toISOString(), user: 'Sistema', acao: 'Carga inicial', detalhe: 'Parâmetros do Estudo de Beneficiamento de 30/11/2026 (' + hoje + ')' }],

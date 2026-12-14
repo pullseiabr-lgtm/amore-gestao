@@ -9,7 +9,7 @@
     "lint": "eslint .",
     "preview": "vite preview",
     "migrate": "node scripts/migrate.mjs",
-    "build:benef-engine": "rolldown src/lib/beneficiamento.ts --format esm -o public/benef-engine.js"
+    "build:benef-engine": "rolldown src/lib/benefReport.ts --format esm --platform browser --minify -o public/benef-engine.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.105.3",
