@@ -377,11 +377,11 @@ function permForPage(p: PageId): string { return PAGE_PERM[p] ?? p }
 // Ordem de fallback: primeira página que o usuário PODE ver (colaborador cai em Central de Tarefas).
 const PAGE_FALLBACK_ORDER: PageId[] = [
   'dashboard', 'tarefas', 'checklists', 'recebimento', 'etiquetas',
-  'relatorios-precos', 'avaliacoes', 'entregas', 'requisicoes', 'creditos', 'plantao', 'alimentacao',
+  'relatorios-precos', 'avaliacoes', 'entregas', 'requisicoes', 'creditos', 'plantao', 'alimentacao', 'jornada',
 ]
 
 export default function App() {
-  const { user, passwordRecovery, can, isOwner } = useAuth()
+  const { user, passwordRecovery, can, isOwner, jorPronto } = useAuth()
   const { theme } = useTheme()
   const [page, setPage] = useState<PageId>(pageFromUrl)
   const [sidebarOpen, setSidebarOpen] = useState(false)
@@ -428,6 +428,8 @@ export default function App() {
 
   if (passwordRecovery) return <ResetPasswordPage />
   if (!user) return <LoginPage />
+  // aguarda saber se o login é só de colaborador da escala, para não piscar outros módulos
+  if (!jorPronto && !isOwner) return <div style={{ padding: 40, textAlign: 'center', opacity: .6 }}>Carregando…</div>
 
   return (
     <LojaProvider stores={theme.stores || []}>

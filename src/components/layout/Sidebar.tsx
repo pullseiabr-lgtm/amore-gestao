@@ -163,7 +163,7 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick }: SidebarProps) {
-  const { user, logout, can, isOwner, fullMenu } = useAuth()
+  const { user, logout, can, isOwner, fullMenu, soJornada } = useAuth()
   const { theme } = useTheme()
   const { loja } = useLoja()
   const isFlow = /flow/i.test(loja || '')
@@ -244,7 +244,7 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
               </div>
             ))}
             {/* Aprovação da Requisição — SÓ para aprovadores (Wagner/Aline) */}
-            {canApproveReq(user) && (
+            {!soJornada && canApproveReq(user) && (
               <div
                 className={`nav-item${activePage === 'requisicoes' ? ' active' : ''}`}
                 onClick={() => onNav('requisicoes', 'Aprovação de Requisição')}
@@ -253,7 +253,7 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
               </div>
             )}
             {/* Ajuda — abre o manual dos 9 módulos (não é um módulo, é consulta) */}
-            <div className="sb-sec" style={{ marginTop: 8 }}>Ajuda</div>
+            {!soJornada && <><div className="sb-sec" style={{ marginTop: 8 }}>Ajuda</div>
             <a
               href="/manual-modulos.html"
               target="_blank"
@@ -263,7 +263,7 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
             >
               <BookOpen size={16} />
               Manual / Ajuda
-            </a>
+            </a></>}
           </>
           ) : (
           <>

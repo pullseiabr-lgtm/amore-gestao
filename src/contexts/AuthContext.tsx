@@ -33,6 +33,8 @@ interface AuthContextValue {
   effectivePermissions: PermissionsMap
   isOwner: boolean
   fullMenu: boolean
+  soJornada: boolean   // login só de colaborador da escala: enxerga apenas o módulo Escala & Jornada
+  jorPronto: boolean
   demoUsers: typeof DEMO_USERS
   refreshUser: () => Promise<void>
   passwordRecovery: boolean
@@ -42,7 +44,7 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue>({
   user: null, loading: true, isDemoMode: false,
   login: async () => null, logout: async () => {},
-  can: () => false, effectivePermissions: {}, isOwner: false, fullMenu: false, demoUsers: DEMO_USERS,
+  can: () => false, effectivePermissions: {}, isOwner: false, fullMenu: false, soJornada: false, jorPronto: true, demoUsers: DEMO_USERS,
   refreshUser: async () => {},
   passwordRecovery: false, endPasswordRecovery: () => {},
 })
@@ -192,11 +194,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   // Escala & Jornada: o acesso vem da tabela jor_acessos (protegida no banco), não do papel do painel
   const [jorPapel, setJorPapel] = useState<string | null>(null)
+  const [jorPronto, setJorPronto] = useState(false)
   useEffect(() => {
-    setJorPapel(null)
+    setJorPapel(null); setJorPronto(false)
     if (!user?.id) return
     let vivo = true
-    ;(supabase as any).rpc('jor_papel').then(({ data }: { data: string | null }) => { if (vivo) setJorPapel(data || null) })
+    ;(supabase as any).rpc('jor_papel').then(({ data }: { data: string | null }) => { if (vivo) { setJorPapel(data || null); setJorPronto(true) } }, () => { if (vivo) setJorPronto(true) })
     return () => { vivo = false }
   }, [user?.id])
 
@@ -211,8 +214,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       : colabPermissions()
     : {}
 
+  // Colaborador da escala (e não dono): só o módulo Escala & Jornada, nada mais do painel
+  const soJornada = !owner && !full && jorPapel === 'colaborador'
+
   const can = (module: string, action: keyof PermissionsMap[string] = 'view'): boolean => {
     if (!user) return false
+    if (soJornada) return module === 'jornada'
     if (module === 'jornada') return owner || !!jorPapel
     if (module === 'plantao') return canPlantao(user)   // Plantão de Gestão: equipe de plantão por e-mail
     if (module === 'alimentacao') return canAlimentacao(user)   // Controle de Alimentação: por e-mail
@@ -222,7 +229,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, isDemoMode, login, logout, can, effectivePermissions, isOwner: owner, fullMenu: owner || full, demoUsers: DEMO_ENABLED ? DEMO_USERS : {}, refreshUser, passwordRecovery, endPasswordRecovery: () => setPasswordRecovery(false) }}>
+    <AuthContext.Provider value={{ user, loading, isDemoMode, login, logout, can, effectivePermissions, isOwner: owner, fullMenu: owner || full, soJornada, jorPronto, demoUsers: DEMO_ENABLED ? DEMO_USERS : {}, refreshUser, passwordRecovery, endPasswordRecovery: () => setPasswordRecovery(false) }}>
       {children}
     </AuthContext.Provider>
   )
