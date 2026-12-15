@@ -253,6 +253,11 @@ for (const r of Object.keys(ROLE_PERMISSIONS)) {
   ROLE_PERMISSIONS[r]['beneficiamento'] = (r === 'admin' || r === 'super_admin') ? { view: true, create: true, edit: true, delete: true, export: true } : { view: false, create: false, edit: false, delete: false, export: false }
 }
 
+// Módulo "Escala & Jornada" — quem vê é decidido no banco (jor_acessos), ver AuthContext
+for (const r of Object.keys(ROLE_PERMISSIONS)) {
+  ROLE_PERMISSIONS[r]['jornada'] = { view: false, create: false, edit: false, delete: false, export: false }
+}
+
 // Módulo "Controle de Alimentação" — admin/super_admin; demais por e-mail (canAlimentacao, no AuthContext)
 for (const r of Object.keys(ROLE_PERMISSIONS)) {
   ROLE_PERMISSIONS[r]['alimentacao'] = (r === 'admin' || r === 'super_admin') ? { view: true, create: true, edit: true, delete: true, export: true } : { view: false, create: false, edit: false, delete: false, export: false }

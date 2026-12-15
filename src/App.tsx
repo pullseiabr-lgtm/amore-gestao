@@ -41,6 +41,7 @@ import CustosPage from './pages/custos/CustosPage'
 import ComprasConsumoPage from './pages/compras-consumo/ComprasConsumoPage'
 import GestaoPerdasPage from './pages/perdas/GestaoPerdasPage'
 import BeneficiamentoPage from './pages/beneficiamento/BeneficiamentoPage'
+import JornadaPage from './pages/jornada/JornadaPage'
 import CentralAlertasPage from './pages/alertas-gestao/CentralAlertasPage'
 import RequisoesAutomaticasPage from './pages/requisicoes/RequisoesAutomaticasPage'
 import FluxoSuprimentosPage from './pages/suprimentos/FluxoSuprimentosPage'
@@ -160,6 +161,7 @@ export type PageId =
   | 'creditos'
   | 'plantao'
   | 'alimentacao'
+  | 'jornada'
 
 const PAGE_TITLES: Record<PageId, string> = {
   dashboard: 'Início',
@@ -238,6 +240,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   creditos: 'Créditos & Prestação de Contas',
   plantao: 'Plantão de Gestão',
   alimentacao: 'Controle de Alimentação – Ticket',
+  jornada: 'Escala & Jornada',
 }
 
 // Aplica a paleta Flow (verde) no painel quando a loja ativa é "Flow CD".
@@ -301,6 +304,7 @@ function PageContent({ page }: { page: PageId }) {
     case 'creditos': return <CreditosPage />
     case 'plantao': return <PlantaoPage />
     case 'alimentacao': return <AlimentacaoPage />
+    case 'jornada': return <JornadaPage />
     case 'marketing': return <MarketingPage />
     case 'mkt-contatos': return <ContatosPage />
     case 'gamificacao': return <GamificacaoPage />

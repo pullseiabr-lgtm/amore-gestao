@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Minha escala — Amore Food</title>
+<style>
+  body{margin:0;background:#f7f2ee;font-family:system-ui,Segoe UI,Arial,sans-serif;color:#2b1d1d}
+  header{background:#6B1212;color:#fff;padding:18px 16px}
+  header h1{margin:0;font-size:19px} header p{margin:4px 0 0;font-size:13px;opacity:.85}
+  main{max-width:520px;margin:0 auto;padding:12px}
+  .d{background:#fff;border-radius:10px;padding:10px 12px;margin-bottom:6px;display:flex;justify-content:space-between;gap:10px;font-size:14px}
+  .d.off{background:#e8f4fb}
+  .d small{display:block;color:#777}
+  button{width:100%;padding:14px;border:0;border-radius:10px;background:#6B1212;color:#fff;font-size:16px;font-weight:700;margin-top:10px}
+  .ok{background:#dcfce7;color:#166534;border-radius:10px;padding:12px;text-align:center;font-weight:700;margin-top:10px}
+</style>
+</head>
+<body>
+<header><h1 id="t">Minha escala</h1><p id="s">Carregando…</p></header>
+<main id="m"></main>
+<script>
+  // chave pública (anon): a função só devolve a escala dona do token do link
+  var SB = 'https://xdwnsqkzgopymufsuccr.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhkd25zcWt6Z29weW11ZnN1Y2NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNjk5NjIsImV4cCI6MjA5Mzc0NTk2Mn0.WXT4cSJuTBMIYYinpfX76eTVPUeDT7qFtyLmhCh89zk'
+  var token = new URLSearchParams(location.search).get('t')
+  var DIAS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
+  var el = function (id) { return document.getElementById(id) }
+  var br = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7) }
+  function novo(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; return e }
+  async function chamar(confirmar) {
+    var r = await fetch(SB + '/rest/v1/rpc/jor_escala_publica', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token, p_confirmar: confirmar }) })
+    if (!r.ok) throw new Error('erro')
+    return r.json()
+  }
+  async function carregar(confirmar) {
+    try {
+      var x = token ? await chamar(confirmar) : null
+      if (!x) { el('s').textContent = 'Link inválido ou escala indisponível. Fale com seu gerente.'; return }
+      el('t').textContent = 'Olá, ' + x.nome + '!'
+      el('s').textContent = x.unidade + ' · ' + br(x.inicio) + ' a ' + br(x.fim) + (x.versao > 1 ? ' · atualizada' : '')
+      var m = el('m'); m.textContent = ''
+      var nomes = { folga: 'Folga', ferias: 'Férias', afastamento: 'Afastamento', indisponivel: 'Indisponível' }
+      x.itens.forEach(function (i) {
+        var d = novo('div', 'd' + (i.tipo === 'trabalho' ? '' : ' off'))
+        d.appendChild(novo('b', '', DIAS[new Date(i.data + 'T12:00:00Z').getUTCDay()] + ' ' + br(i.data)))
+        var dir = novo('span', '', i.tipo === 'trabalho' ? i.inicio.slice(0, 5) + ' às ' + i.fim.slice(0, 5) : nomes[i.tipo])
+        if (i.setor) dir.appendChild(novo('small', '', i.setor))
+        d.appendChild(dir); m.appendChild(d)
+      })
+      if (x.confirmado_em) m.appendChild(novo('div', 'ok', '✓ Escala confirmada'))
+      else { var bt = novo('button', '', 'Confirmar que vi a escala'); bt.onclick = function () { bt.disabled = true; carregar(true) }; m.appendChild(bt) }
+    } catch (e) { el('s').textContent = 'Não foi possível carregar. Tente de novo em instantes.' }
+  }
+  carregar(false)
+</script>
+</body>
+</html>

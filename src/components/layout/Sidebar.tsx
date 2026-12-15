@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { LayoutDashboard, FileText, Trophy, Megaphone, TrendingUp, ShoppingCart, DollarSign, ChefHat, Coffee, Users, Settings, LogOut, Home, Package, ChevronDown, ChevronRight, Building2, ClipboardList, ClipboardCheck, ListChecks, UtensilsCrossed, Tag, BarChart2, AlertTriangle, Monitor, Zap, Activity, Bot, Calendar, Bell, CheckCircle2, ArrowLeftRight, Wallet, Truck, Brain, Target, Inbox, QrCode, Star, Ticket, Heart, Globe, Sparkles, Layers, Scale, Siren, CreditCard, Receipt, RefreshCw, CalendarDays, BookOpen, FileSpreadsheet, Gauge, LineChart } from 'lucide-react'
+import { LayoutDashboard, FileText, Trophy, Megaphone, TrendingUp, ShoppingCart, DollarSign, ChefHat, Coffee, Users, Settings, LogOut, Home, Package, ChevronDown, ChevronRight, Building2, ClipboardList, ClipboardCheck, ListChecks, UtensilsCrossed, Tag, BarChart2, AlertTriangle, Monitor, Zap, Activity, Bot, Calendar, Bell, CheckCircle2, ArrowLeftRight, Wallet, Truck, Brain, Target, Inbox, QrCode, Star, Ticket, Heart, Globe, Sparkles, Layers, Scale, Siren, CreditCard, Receipt, RefreshCw, CalendarDays, BookOpen, FileSpreadsheet, Gauge, LineChart, CalendarClock } from 'lucide-react'
 import { useAuth } from '../../contexts/AuthContext'
 import { Search, X } from 'lucide-react'
 import { canApproveReq } from '../../lib/permissions'
@@ -48,6 +48,7 @@ const MENU_TOP: NavItem[] = [
   { id: 'agente-cmv',  label: 'Precificação & CMV', icon: <span style={{ fontSize: 14, lineHeight: 1 }}>💰</span> },
   { id: 'tarefas',     label: 'Central de Tarefas', icon: <ClipboardList size={16} /> },
   { id: 'plantao',     label: '🚩 Plantão de Gestão', icon: <span style={{ fontSize: 14, lineHeight: 1 }}>🚩</span> },
+  { id: 'jornada',     label: '🗓️ Escala & Jornada', icon: <CalendarClock size={16} /> },
   { id: 'checklists', label: 'Operação Padrão',    icon: <ClipboardCheck size={16} /> },
   { id: 'enxoval',        label: 'Controle Enxoval',   icon: <Package size={16} /> },
   { id: 'planejamento',  label: 'Planejamento',       icon: <Calendar size={16} /> },
@@ -142,6 +143,7 @@ const MENU_BOTTOM: NavItem[] = [
 const COLAB_MENU: NavItem[] = [
   { id: 'requisicao-nova',   label: 'Requisição de Compra',      icon: <ClipboardList size={16} />, perm: 'requisicoes' },
   { id: 'tarefas',           label: 'Central de Tarefas',        icon: <ClipboardList size={16} /> },
+  { id: 'jornada',           label: '🗓️ Escala & Jornada',       icon: <CalendarClock size={16} /> },
   { id: 'requisicoes-status',label: 'Status das Requisições',    icon: <Activity size={16} />, perm: 'requisicoes' },
   { id: 'creditos',          label: '💳 Créditos & Prestação de Contas', icon: <DollarSign size={16} /> },
   { id: 'plantao',           label: '🚩 Plantão de Gestão', icon: <span style={{ fontSize: 13, lineHeight: 1 }}>🚩</span> },

@@ -190,6 +190,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (profile) setUser(profile)
   }
 
+  // Escala & Jornada: o acesso vem da tabela jor_acessos (protegida no banco), não do papel do painel
+  const [jorPapel, setJorPapel] = useState<string | null>(null)
+  useEffect(() => {
+    setJorPapel(null)
+    if (!user?.id) return
+    let vivo = true
+    ;(supabase as any).rpc('jor_papel').then(({ data }: { data: string | null }) => { if (vivo) setJorPapel(data || null) })
+    return () => { vivo = false }
+  }, [user?.id])
+
   const owner = isOwnerProfile(user)
   const full = hasFullAccess(user)
 
@@ -203,6 +213,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const can = (module: string, action: keyof PermissionsMap[string] = 'view'): boolean => {
     if (!user) return false
+    if (module === 'jornada') return owner || !!jorPapel
     if (module === 'plantao') return canPlantao(user)   // Plantão de Gestão: equipe de plantão por e-mail
     if (module === 'alimentacao') return canAlimentacao(user)   // Controle de Alimentação: por e-mail
     if (owner) return true   // DONO (Esdras/Esdras Santana/Rodrigo) = acesso TOTAL a todos os módulos
