@@ -256,6 +256,7 @@ for (const r of Object.keys(ROLE_PERMISSIONS)) {
 // Módulo "Escala & Jornada" — quem vê é decidido no banco (jor_acessos), ver AuthContext
 for (const r of Object.keys(ROLE_PERMISSIONS)) {
   ROLE_PERMISSIONS[r]['jornada'] = { view: false, create: false, edit: false, delete: false, export: false }
+  ROLE_PERMISSIONS[r]['performance'] = { view: false, create: false, edit: false, delete: false, export: false }
 }
 
 // Módulo "Controle de Alimentação" — admin/super_admin; demais por e-mail (canAlimentacao, no AuthContext)

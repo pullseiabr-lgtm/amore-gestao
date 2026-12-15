@@ -1,0 +1,208 @@
+// Testes do motor do Amore Performance: node scripts/test-performance.mjs
+import assert from 'node:assert/strict'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { rolldown } from 'rolldown'
+
+const saida = join(tmpdir(), `performance-${process.pid}.mjs`)
+const b = await rolldown({ input: 'src/lib/performance.ts' })
+await b.write({ file: saida, format: 'esm' })
+const P = await import(pathToFileURL(saida).href)
+
+let n = 0
+const teste = (nome, fn) => { fn(); n++; console.log('✔', nome) }
+const soma = o => Object.values(o).reduce((a, b) => a + b, 0)
+
+teste('meta mensal distribuída soma exatamente e respeita o peso do dia da semana', () => {
+  const d = P.distribuirMeta(300000, 2027, 1)
+  assert.equal(Object.keys(d).length, 31)
+  assert.equal(Math.round(soma(d) * 100), 30000000)
+  assert.ok(d['2027-01-09'] > d['2027-01-05'], 'sábado > terça')
+  const f = P.distribuirMeta(300000, 2027, 1, undefined, {}, ['2027-01-01'])
+  assert.equal(f['2027-01-01'], undefined); assert.equal(Math.round(soma(f) * 100), 30000000)
+  assert.deepEqual(P.distribuirMeta(0, 2027, 1), {})
+})
+
+teste('pesos vêm do histórico quando há dados em todos os dias da semana', () => {
+  const diario = []
+  for (let i = 0; i < 28; i++) { const d = new Date(Date.UTC(2026, 10, 1 + i)); const data = d.toISOString().slice(0, 10); diario.push({ data, valor: d.getUTCDay() === 6 ? 2000 : 1000 }) }
+  const w = P.pesosDoHistorico(diario)
+  assert.ok(w[6] > 1.5 && w[2] < 1)
+  assert.deepEqual(P.pesosDoHistorico([{ data: '2026-11-02', valor: 10 }]), P.PESO_DOW_PADRAO)
+})
+
+teste('meta repartida entre pessoas é proporcional às horas e fecha o total', () => {
+  const r = P.distribuirEntrePessoas(1000, [{ id: 'a', min: 480 }, { id: 'b', min: 240 }, { id: 'c', min: 0 }])
+  assert.equal(Math.round(soma(r) * 100), 100000)
+  assert.ok(r.a > r.b * 1.9 && r.a < r.b * 2.1); assert.equal(r.c, 0)
+})
+
+teste('atingimento, nota geral e classes', () => {
+  assert.equal(P.atingimento(8450, 10000), 0.845)
+  assert.equal(P.atingimento(0, 0), null)
+  assert.equal(P.atingimento(8, 10, true), 1)
+  assert.ok(P.atingimento(20, 10, true) === 0.5)
+  assert.equal(P.performanceGeral([1.5, 0.5]), 85) // 1.5 vira 1.2
+  assert.equal(P.performanceGeral([null, null]), null)
+  assert.equal(P.classePerf(87).nome, 'Bom desempenho')
+})
+
+teste('projeção do dia pelo ritmo e previsão do mês', () => {
+  assert.equal(P.projecaoDia(1000, 10.2), null) // cedo demais
+  assert.equal(P.projecaoDia(5000, 16.5), 10000) // metade do expediente 10–23
+  assert.equal(P.projecaoDia(9000, 23), 9000)
+  const dec = ['2027-01-04', '2027-01-05'], rest = ['2027-01-06', '2027-01-07']
+  const p = P.previsaoMes(2000, dec, rest, [1, 1, 1, 1, 1, 1, 1])
+  assert.equal(p, 4000)
+})
+
+const V = (o) => ({ unidade: 'Amore CD', data: '2027-01-10', colab_id: 'c1', setor: 'frente', canal: 'salao', pedido_ref: null, produto: 'Parmegiana frango', categoria: 'Pratos', qtd: 1, valor: 50, custo: 20, adicional: false, status: 'valida', ...o })
+
+teste('cancelada e devolvida não entram; ticket por pedido; adicional; sem atribuição', () => {
+  const r = P.resumirVendas([
+    V({ pedido_ref: '1', valor: 100 }), V({ pedido_ref: '1', valor: 20, adicional: true, produto: 'Suco', categoria: 'Bebidas', custo: 5 }),
+    V({ pedido_ref: '2', valor: 60 }), V({ pedido_ref: '3', valor: 999, status: 'cancelada' }), V({ pedido_ref: '4', valor: 999, status: 'devolvida' }),
+    V({ pedido_ref: '5', valor: 40, colab_id: null }),
+  ])
+  assert.equal(r.faturamento, 220); assert.equal(r.pedidos, 3); assert.equal(r.ticket, 73.33)
+  assert.equal(r.pedidosComAdicional, 1); assert.equal(Math.round(r.pctAdicional * 100), 33)
+  assert.equal(r.canceladoQtd, 2); assert.equal(r.semAtribuicaoValor, 40)
+  const m = P.porColaborador([V({ valor: 10 }), V({ valor: 5, colab_id: null })])
+  assert.equal(m.size, 1); assert.equal(m.get('c1').faturamento, 10)
+})
+
+teste('margem por produto usa o custo cadastrado quando a venda não traz custo', () => {
+  const l = P.porProduto([V({ qtd: 2, valor: 100, custo: 0 })], [{ nome: 'parmegiana FRANGO', categoria: 'Pratos', preco: 50, custo: 18, estrategico: true, pontos: 0, disponivel: true }])
+  assert.equal(l[0].custo, 36); assert.equal(l[0].margem, 64); assert.equal(l[0].margemUnit, 32); assert.ok(l[0].estrategico)
+})
+
+// ───── disciplina
+const regras = [['pontualidade', 10], ['assiduidade', 20], ['cumprimento_jornada', 15], ['cumprimento_escala', 15], ['atraso_leve', -5], ['atraso_medio', -10], ['atraso_grave', -15], ['falta_injustificada', -40], ['saida_antecipada', -15], ['saida_nao_autorizada', -15], ['intervalo_irregular', -10]].map(([evento, pontos]) => ({ evento, setor: '*', pontos, ativo: true }))
+const J = (o) => ({ colaborador_id: 'c1', data: '2027-01-04', previsto_min: 528, trabalhado_min: 528, atraso_min: 0, saida_antecipada_min: 0, falta: false, ...o })
+const disc = (jornadas, ocorrencias = []) => P.proporDisciplina({ jornadas, ocorrencias, regras, desde: '2027-01-01', ate: '2027-02-01', setorDe: () => null })
+const total = r => r.pontos.reduce((s, p) => s + p.pontos, 0)
+
+teste('dia perfeito rende pontualidade + assiduidade + jornada + escala (60)', () => assert.equal(total(disc([J()])), 60))
+
+teste('atraso dentro da tolerância é pontual; fora dela perde pela faixa', () => {
+  assert.ok(disc([J({ atraso_min: 5 })]).pontos.some(p => p.evento === 'pontualidade'))
+  const r = disc([J({ atraso_min: 20, trabalhado_min: 508 })])
+  assert.ok(r.pontos.some(p => p.evento === 'atraso_medio')); assert.ok(!r.pontos.some(p => p.evento === 'pontualidade'))
+})
+
+teste('falta: sem justificativa perde 40; atestado/abonada não gera nem perde nada', () => {
+  assert.equal(total(disc([J({ falta: true, trabalhado_min: 0 })])), -40)
+  assert.equal(disc([J({ falta: true, trabalhado_min: 0 })], [{ colaborador_id: 'c1', data: '2027-01-04', tipo: 'atestado', status: 'justificada' }]).pontos.length, 0)
+  assert.equal(disc([J({ falta: true, trabalhado_min: 0 })], [{ colaborador_id: 'c1', data: '2027-01-04', tipo: 'falta', status: 'abonada' }]).pontos.length, 0)
+})
+
+teste('ocorrência em aberto depende de análise humana: dia é pulado', () => {
+  const r = disc([J({ atraso_min: 30 })], [{ colaborador_id: 'c1', data: '2027-01-04', tipo: 'atraso', status: 'aberta' }])
+  assert.equal(r.pontos.length, 0); assert.equal(r.puladosPorAnalise, 1)
+})
+
+teste('atraso abonado conta como pontual; saída sem autorização e intervalo só com ocorrência não justificada', () => {
+  assert.ok(disc([J({ atraso_min: 40 })], [{ colaborador_id: 'c1', data: '2027-01-04', tipo: 'atraso', status: 'abonada' }]).pontos.some(p => p.evento === 'pontualidade'))
+  const r = disc([J()], [{ colaborador_id: 'c1', data: '2027-01-04', tipo: 'saida_sem_autorizacao', status: 'nao_justificada' }, { colaborador_id: 'c1', data: '2027-01-04', tipo: 'intervalo_irregular', status: 'nao_justificada' }])
+  assert.ok(r.pontos.some(p => p.evento === 'saida_nao_autorizada')); assert.ok(r.pontos.some(p => p.evento === 'intervalo_irregular'))
+  assert.ok(!r.pontos.some(p => p.evento === 'cumprimento_escala'))
+  // saída autorizada (sem ocorrência) não penaliza
+  assert.ok(!disc([J()]).pontos.some(p => p.pontos < 0))
+})
+
+teste('hoje e folga não pontuam', () => {
+  assert.equal(disc([J({ data: '2027-02-01' })]).pontos.length, 0)
+  assert.equal(disc([J({ previsto_min: 0, trabalhado_min: 0 })]).pontos.length, 0)
+})
+
+teste('Índice de Comprometimento: perfeito=100; atrasos e falta reduzem; abonada fica fora', () => {
+  const dias = (n, f = {}) => Array.from({ length: n }, (_, i) => J({ data: `2027-01-${String(4 + i).padStart(2, '0')}`, ...f }))
+  assert.equal(P.indiceComprometimento('c1', dias(10), [], '2027-02-01').ic, 100)
+  const mix = [...dias(8), J({ data: '2027-01-12', atraso_min: 30, trabalhado_min: 498 }), J({ data: '2027-01-13', falta: true, trabalhado_min: 0 })]
+  const r = P.indiceComprometimento('c1', mix, [], '2027-02-01')
+  assert.ok(r.ic < 95 && r.ic > 70, 'ic=' + r.ic); assert.equal(r.faltasInj, 1); assert.equal(r.atrasos, 1)
+  const ab = P.indiceComprometimento('c1', mix, [{ colaborador_id: 'c1', data: '2027-01-13', tipo: 'atestado', status: 'justificada' }], '2027-02-01')
+  assert.ok(ab.ic > r.ic); assert.equal(ab.faltasAbonadas, 1)
+  const aberta = P.indiceComprometimento('c1', mix, [{ colaborador_id: 'c1', data: '2027-01-13', tipo: 'falta', status: 'aberta' }], '2027-02-01')
+  assert.equal(aberta.faltasInj, 0); assert.equal(aberta.pendentes, 1); assert.ok(aberta.ic > r.ic, 'dia em análise não pesa no índice')
+  assert.equal(P.indiceComprometimento('c1', [], [], '2027-02-01').ic, null)
+  assert.equal(P.classeIC(96).nome, 'Excelente'); assert.equal(P.classeIC(72).nome, 'Em desenvolvimento'); assert.equal(P.classeIC(30).nome, 'Necessita acompanhamento')
+})
+
+// ───── pontos de desempenho
+const produtos = [
+  { nome: 'Parmegiana frango', categoria: 'Pratos', preco: 50, custo: 20, estrategico: true, pontos: 0, disponivel: true },
+  { nome: 'Brownie', categoria: 'Sobremesas', preco: 15, custo: 5, estrategico: true, pontos: 30, disponivel: false },
+  { nome: 'Combo prejuízo', categoria: 'Pratos', preco: 10, custo: 20, estrategico: true, pontos: 0, disponivel: true },
+]
+const regrasD = [['venda_estrategica', 20], ['venda_adicional', 10], ['meta_individual', 200], ['meta_coletiva', 100], ['avaliacao_positiva', 15], ['zero_erros', 50], ['produtividade_padrao', 50]].map(([evento, pontos]) => ({ evento, setor: '*', pontos, ativo: true }))
+const desemp = (o) => P.proporDesempenho({ vendas: [], produtos, indicadores: [], metas: [], jornadas: [], regras: regrasD, setorDe: () => null, desde: '2027-01-01', ate: '2027-01-31', unidade: 'Amore CD', ...o })
+
+teste('produto estratégico pontua; sem estoque, abaixo do custo, cancelada e sem responsável não pontuam', () => {
+  const r = desemp({ vendas: [
+    V({ qtd: 3, valor: 150 }), V({ produto: 'Brownie', qtd: 2, valor: 30 }), V({ produto: 'Combo prejuízo', qtd: 1, valor: 10 }),
+    V({ qtd: 5, valor: 250, status: 'cancelada' }), V({ qtd: 4, valor: 200, colab_id: null }),
+    V({ qtd: 1, valor: 20, adicional: true, produto: 'Suco', categoria: 'Bebidas' }),
+  ] })
+  const est = r.pontos.filter(p => p.evento === 'venda_estrategica')
+  assert.equal(est.length, 1); assert.equal(est[0].pontos, 60); assert.equal(r.foraDeRegra, 2); assert.equal(r.semAtribuicao, 1)
+  assert.equal(r.pontos.find(p => p.evento === 'venda_adicional').pontos, 10)
+})
+
+teste('meta individual é ajustada pelas horas trabalhadas', () => {
+  const meta = { unidade: 'Amore CD', escopo: 'colaborador', setor: null, colab_id: 'c1', produto: null, categoria: null, tipo: 'faturamento', valor: 1000, periodo: 'dia', inicio: null, fim: null, dia_semana: null, ativo: true }
+  const vendas = [V({ valor: 600 })]
+  assert.ok(!desemp({ vendas, metas: [meta] }).pontos.some(p => p.evento === 'meta_individual'))
+  const meia = [{ colaborador_id: 'c1', data: '2027-01-10', previsto_min: 480, trabalhado_min: 240, atraso_min: 0, saida_antecipada_min: 0, falta: false }]
+  assert.ok(desemp({ vendas, metas: [meta], jornadas: meia }).pontos.some(p => p.evento === 'meta_individual' && p.pontos === 200))
+})
+
+teste('meta coletiva paga quem trabalhou; zero erros e avaliações vêm dos indicadores', () => {
+  const metaL = { unidade: 'Amore CD', escopo: 'loja', setor: null, colab_id: null, produto: null, categoria: null, tipo: 'faturamento', valor: 500, periodo: 'dia', inicio: null, fim: null, dia_semana: null, ativo: true }
+  const jor = [{ colaborador_id: 'c1', data: '2027-01-10', previsto_min: 480, trabalhado_min: 480, atraso_min: 0, saida_antecipada_min: 0, falta: false }, { colaborador_id: 'c2', data: '2027-01-10', previsto_min: 480, trabalhado_min: 0, atraso_min: 0, saida_antecipada_min: 0, falta: true }]
+  const r = desemp({ vendas: [V({ valor: 700 })], metas: [metaL], jornadas: jor, indicadores: [
+    { unidade: 'Amore CD', data: '2027-01-10', colab_id: 'c1', setor: 'frente', indicador: 'erros', valor: 0 },
+    { unidade: 'Amore CD', data: '2027-01-10', colab_id: 'c1', setor: 'frente', indicador: 'avaliacao_positiva', valor: 3 },
+  ] })
+  const col = r.pontos.filter(p => p.evento === 'meta_coletiva'); assert.equal(col.length, 1); assert.equal(col[0].colab_id, 'c1')
+  assert.equal(r.pontos.find(p => p.evento === 'avaliacao_positiva').pontos, 45)
+  assert.ok(r.pontos.some(p => p.evento === 'zero_erros'))
+  // com erro lançado, não há zero erros
+  assert.ok(!desemp({ jornadas: jor, indicadores: [{ unidade: 'Amore CD', data: '2027-01-10', colab_id: 'c1', setor: 'frente', indicador: 'erros', valor: 2 }] }).pontos.some(p => p.evento === 'zero_erros'))
+})
+
+// ───── premiação
+teste('premiação: conquistado só com pontos confirmados; pendente mostra o que depende de validação; IC mínimo barra', () => {
+  const tiers = [{ nome: 'Meta', min_pontos: 200, valor: 50 }, { nome: 'Supermeta', min_pontos: 400, valor: 100 }]
+  const r = P.calcularPremios({ tiers, min_ic: 80, colabs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }, { id: 'd' }],
+    confirmados: new Map([['a', 250], ['b', 100], ['c', 500], ['d', 500]]), pendentes: new Map([['a', 200], ['b', 120]]),
+    ic: new Map([['a', 95], ['b', 90], ['c', 60], ['d', null]]) })
+  const por = Object.fromEntries(r.map(x => [x.colab_id, x]))
+  assert.equal(por.a.conquistado, 50); assert.equal(por.a.pendente, 50); assert.equal(por.a.potencial, 100)
+  assert.equal(por.b.conquistado, 0); assert.equal(por.b.pendente, 50)
+  assert.equal(por.c.conquistado, 0); assert.equal(por.c.elegivel, false); assert.match(por.c.motivo, /abaixo do mínimo/)
+  assert.equal(por.d.elegivel, false)
+})
+
+// ───── IA
+teste('IA: alerta de vendas aponta a categoria que cai e a oportunidade de sobremesa', () => {
+  const hoje = [V({ valor: 800, categoria: 'Pratos', qtd: 10 })]
+  const ant = [V({ valor: 2000, categoria: 'Pratos' }), V({ valor: 400, categoria: 'Bebidas', qtd: 20 })]
+  const metas = [{ unidade: 'Amore CD', escopo: 'loja', setor: null, colab_id: null, produto: null, categoria: null, tipo: 'sobremesas', valor: 40, periodo: 'dia', inicio: null, fim: null, dia_semana: null, ativo: true }]
+  const a = P.diagnosticar({ unidade: 'Amore CD', data: '2027-01-10', hora: 16.5, vendasHoje: hoje, vendasMesmoDiaAnterior: ant, metaFaturamentoDia: 4000, metas, produtos: [], indicadoresHoje: [{ unidade: 'Amore CD', data: '2027-01-10', colab_id: null, setor: 'cozinha', indicador: 'tempo_preparo', valor: 30 }], acompanhar: [{ nome: 'Fulano', motivo: 'IC 62' }] })
+  const v = a.find(x => x.tipo === 'vendas'); assert.ok(v && v.severidade === 'critico'); assert.match(v.detalhe, /Pratos/)
+  assert.ok(a.some(x => x.tipo === 'oportunidade' && /sobremesas/.test(x.titulo)))
+  assert.ok(a.some(x => x.tipo === 'operacional' && x.severidade === 'critico'))
+  assert.ok(a.some(x => x.tipo === 'pessoas'))
+  // loja no ritmo: nenhum alerta de vendas
+  assert.ok(!P.diagnosticar({ unidade: 'Amore CD', data: '2027-01-10', hora: 16.5, vendasHoje: [V({ valor: 2100 })], vendasMesmoDiaAnterior: [], metaFaturamentoDia: 4000, metas: [], produtos: [], indicadoresHoje: [], acompanhar: [] }).some(x => x.tipo === 'vendas'))
+})
+
+teste('relatório de fechamento traz meta, comparativo e previsão', () => {
+  const h = P.resumirVendas([V({ pedido_ref: '1', valor: 8450 })]), a = P.resumirVendas([V({ valor: 7000 })])
+  const t = P.relatorioFechamento({ unidade: 'Amore CD', data: '2027-01-10', hoje: h, anterior: a, metaDia: 10000, produtos: P.porProduto([V({ valor: 8450 })], []), alertas: [], previsaoMes: 250000, metaMes: 300000 })
+  assert.match(t, /84,5% da meta/); assert.match(t, /20,7%/); assert.match(t, /Previsão do mês/)
+})
+
+console.log(`\n${n} testes ok`)

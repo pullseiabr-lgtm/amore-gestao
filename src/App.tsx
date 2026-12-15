@@ -42,6 +42,7 @@ import ComprasConsumoPage from './pages/compras-consumo/ComprasConsumoPage'
 import GestaoPerdasPage from './pages/perdas/GestaoPerdasPage'
 import BeneficiamentoPage from './pages/beneficiamento/BeneficiamentoPage'
 import JornadaPage from './pages/jornada/JornadaPage'
+import PerformancePage from './pages/performance/PerformancePage'
 import CentralAlertasPage from './pages/alertas-gestao/CentralAlertasPage'
 import RequisoesAutomaticasPage from './pages/requisicoes/RequisoesAutomaticasPage'
 import FluxoSuprimentosPage from './pages/suprimentos/FluxoSuprimentosPage'
@@ -162,6 +163,7 @@ export type PageId =
   | 'plantao'
   | 'alimentacao'
   | 'jornada'
+  | 'performance'
 
 const PAGE_TITLES: Record<PageId, string> = {
   dashboard: 'Início',
@@ -241,6 +243,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   plantao: 'Plantão de Gestão',
   alimentacao: 'Controle de Alimentação – Ticket',
   jornada: 'Escala & Jornada',
+  performance: 'Amore Performance',
 }
 
 // Aplica a paleta Flow (verde) no painel quando a loja ativa é "Flow CD".
@@ -305,6 +308,7 @@ function PageContent({ page }: { page: PageId }) {
     case 'plantao': return <PlantaoPage />
     case 'alimentacao': return <AlimentacaoPage />
     case 'jornada': return <JornadaPage />
+    case 'performance': return <PerformancePage />
     case 'marketing': return <MarketingPage />
     case 'mkt-contatos': return <ContatosPage />
     case 'gamificacao': return <GamificacaoPage />
@@ -377,7 +381,7 @@ function permForPage(p: PageId): string { return PAGE_PERM[p] ?? p }
 // Ordem de fallback: primeira página que o usuário PODE ver (colaborador cai em Central de Tarefas).
 const PAGE_FALLBACK_ORDER: PageId[] = [
   'dashboard', 'tarefas', 'checklists', 'recebimento', 'etiquetas',
-  'relatorios-precos', 'avaliacoes', 'entregas', 'requisicoes', 'creditos', 'plantao', 'alimentacao', 'jornada',
+  'relatorios-precos', 'avaliacoes', 'entregas', 'requisicoes', 'creditos', 'plantao', 'alimentacao', 'jornada', 'performance',
 ]
 
 export default function App() {

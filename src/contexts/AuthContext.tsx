@@ -219,8 +219,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const can = (module: string, action: keyof PermissionsMap[string] = 'view'): boolean => {
     if (!user) return false
-    if (soJornada) return module === 'jornada'
-    if (module === 'jornada') return owner || !!jorPapel
+    if (soJornada) return module === 'jornada' || module === 'performance'
+    if (module === 'jornada' || module === 'performance') return owner || !!jorPapel
     if (module === 'plantao') return canPlantao(user)   // Plantão de Gestão: equipe de plantão por e-mail
     if (module === 'alimentacao') return canAlimentacao(user)   // Controle de Alimentação: por e-mail
     if (owner) return true   // DONO (Esdras/Esdras Santana/Rodrigo) = acesso TOTAL a todos os módulos
