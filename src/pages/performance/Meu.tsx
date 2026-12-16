@@ -31,7 +31,8 @@ export default function MeuTab({ j, p, unidade, hoje, acao }: PCtx) {
   const vendasHoje = p.vendas.filter(v => v.colab_id === c.id && v.data === hoje)
   const rv = resumirVendas(vendasMes)
   const metasInd = p.metas.filter(m => m.escopo === 'colaborador' && m.colab_id === c.id && m.tipo === 'faturamento' && m.periodo === 'dia')
-  const metaHoje = metasInd.find(m => m.inicio === hoje)?.valor ?? metasInd.find(m => !m.inicio)?.valor ?? null
+  const vigentes = metasInd.filter(m => (!m.inicio || m.inicio <= hoje) && (!m.fim || m.fim >= hoje))
+  const metaHoje = vigentes.find(m => m.inicio === hoje && m.fim === hoje)?.valor ?? vigentes[0]?.valor ?? null
   const realHoje = resumirVendas(vendasHoje).faturamento
   const estrategicos = p.produtos.filter(x => x.estrategico)
   const vendidosEstr = vendasMes.filter(v => v.status === 'valida' && estrategicos.some(x => x.nome.toLowerCase() === v.produto.toLowerCase())).reduce((s, v) => s + v.qtd, 0)

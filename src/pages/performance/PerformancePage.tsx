@@ -10,6 +10,7 @@ import { carregarBase, NOME_PAPEL } from '../jornada/dados'
 import type { Base, Papel } from '../jornada/dados'
 import { carregarPerf } from './dados'
 import type { PCtx, PerfData } from './dados'
+import MontarTab from './Montar'
 import DashboardTab from './Dashboard'
 import MetasTab from './Metas'
 import VendasTab from './Vendas'
@@ -20,9 +21,10 @@ import DisciplinaTab from './Disciplina'
 import IaTab from './Ia'
 import MeuTab from './Meu'
 
-type Aba = 'dashboard' | 'metas' | 'vendas' | 'setores' | 'gamificacao' | 'premiacoes' | 'disciplina' | 'ia' | 'meu'
+type Aba = 'montar' | 'dashboard' | 'metas' | 'vendas' | 'setores' | 'gamificacao' | 'premiacoes' | 'disciplina' | 'ia' | 'meu'
 const GESTAO: Papel[] = ['admin', 'rh', 'gerente']
 const ABAS: { id: Aba; l: string; papeis: Papel[] }[] = [
+  { id: 'montar', l: '🧭 Montar meta', papeis: [...GESTAO] },
   { id: 'dashboard', l: '📊 Dashboard', papeis: [...GESTAO, 'lider', 'diretoria'] },
   { id: 'metas', l: '🎯 Metas e produtos', papeis: [...GESTAO, 'lider', 'diretoria'] },
   { id: 'vendas', l: '🧾 Vendas', papeis: [...GESTAO, 'lider', 'diretoria'] },
@@ -88,6 +90,7 @@ export default function PerformancePage() {
         <button className="btn bo" onClick={recarregar} title="Atualizar" style={{ background: 'transparent', borderColor: 'rgba(255,255,255,.4)', color: '#fff', padding: '8px 11px' }}><RefreshCw size={15} className={ocupado ? 'spin' : ''} /></button>
       </div>
       {abas.length > 1 && <Tabs tabs={abas} value={atual} onChange={setAba} />}
+      {atual === 'montar' && <MontarTab key={unidade} {...ctx} />}
       {atual === 'dashboard' && <DashboardTab {...ctx} />}
       {atual === 'metas' && <MetasTab key={unidade} {...ctx} />}
       {atual === 'vendas' && <VendasTab key={unidade} {...ctx} />}

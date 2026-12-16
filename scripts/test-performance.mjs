@@ -206,3 +206,34 @@ teste('relatório de fechamento traz meta, comparativo e previsão', () => {
 })
 
 console.log(`\n${n} testes ok`)
+
+// ───── Montar meta
+{
+  const entrada = (o = {}) => ({ metaMes: 310000, diasOperacao: 31, ticketAtual: 45, ticketMeta: 52, pedidosDiaAtual: 180, valorAdicional: 14, horasOperacao: 13, capacidade: { atendimento: 12, cozinha: 15 },
+    produtos: [{ nome: 'Parmegiana', categoria: 'Pratos', preco: 50, custo: 20, share: 0.7 }, { nome: 'Suco', categoria: 'Bebidas', preco: 10, custo: 3, share: 0.2 }, { nome: 'Brownie', categoria: 'Sobremesas', preco: 15, custo: 5, share: 0.1 }],
+    equipe: [...'abcd'].map(id => ({ id, nome: id, setor: 'frente' })).concat([...'ef'].map(id => ({ id, nome: id, setor: 'cozinha' }))), ...o })
+  teste('plano: pedidos, ticket, adicional, produtos e CMV saem da meta', () => {
+    const p = P.gerarPlano(entrada())
+    assert.equal(p.metaDia, 10000); assert.equal(p.pedidosDia, Math.ceil(10000 / 52))
+    assert.equal(p.gapTicket, 7); assert.equal(p.pctAdicional, 0.5); assert.equal(p.adicionaisDia, Math.ceil(p.pedidosDia * 0.5))
+    assert.equal(p.produtos.find(x => x.nome === 'Parmegiana').qtdDia, 140); assert.equal(p.produtos.find(x => x.nome === 'Suco').qtdDia, 200)
+    assert.equal(p.bebidasDia, 200); assert.equal(p.sobremesasDia, Math.ceil(1000 / 15)); assert.equal(p.pratosDia, 140)
+    assert.ok(Math.abs(p.cmvLimite - (0.7 * 0.4 + 0.2 * 0.3 + 0.1 * (1 / 3))) < 1e-9)
+    assert.ok(p.crescimentoPedidos > 0 && Math.abs(p.crescimentoTicket - (52 / 45 - 1)) < 1e-9)
+  })
+  teste('plano: capacidade da equipe 5x2 acusa falta de gente; metas individuais', () => {
+    const p = P.gerarPlano(entrada())
+    assert.ok(p.necessarias.atendimento >= 1); assert.equal(p.pessoas.frente, 4); assert.equal(p.pessoas.cozinha, 2)
+    assert.equal(p.metaIndividual.atendimento, 2500); assert.equal(p.metaIndividual.cozinhaPratos, 70)
+    const pouca = P.gerarPlano(entrada({ equipe: [{ id: 'a', nome: 'a', setor: 'frente' }, { id: 'e', nome: 'e', setor: 'cozinha' }] }))
+    assert.ok(pouca.faltam.atendimento > 0 && pouca.alertas.some(a => /Faltam/.test(a.texto)))
+  })
+  teste('plano: entradas incompletas viram alertas, não números enganosos', () => {
+    const p = P.gerarPlano(entrada({ metaMes: 0, ticketAtual: null, produtos: [], equipe: [] }))
+    const txt = p.alertas.map(a => a.texto).join('|')
+    assert.match(txt, /meta de faturamento/); assert.match(txt, /ticket médio atual/); assert.match(txt, /produtos/); assert.match(txt, /Nenhum colaborador/)
+    assert.equal(p.pctAdicional, null)
+    assert.ok(P.gerarPlano(entrada({ ticketMeta: 40 })).alertas.some(a => /abaixo do atual/.test(a.texto)))
+  })
+}
+console.log(`\n${n} testes ok (com plano)`)

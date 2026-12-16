@@ -466,3 +466,81 @@ export function relatorioFechamento(p: { unidade: string; data: string; hoje: Re
 
 /** margem de contribuição percentual do cadastro (preço × custo) */
 export const margemPctOf = (p: { preco: number; custo: number }): number | null => (p.preco > 0 ? (p.preco - p.custo) / p.preco : null)
+
+// ═══ MONTAR META: o que é preciso para compor a meta além de "vender" ═══════
+export interface PlanoProduto { nome: string; categoria: string | null; preco: number; custo: number; share: number }
+export interface PlanoEntrada {
+  metaMes: number; diasOperacao: number
+  ticketAtual: number | null; ticketMeta: number; pedidosDiaAtual: number | null
+  valorAdicional: number                 // valor médio de um item adicional (bebida/sobremesa)
+  horasOperacao: number
+  capacidade: { atendimento: number; cozinha: number }   // pedidos / pratos por pessoa por hora (parâmetros editáveis)
+  produtos: PlanoProduto[]               // share = fatia do faturamento (soma normalizada)
+  equipe: { id: string; nome: string; setor: string | null }[]
+}
+export interface PlanoLinhaProduto { nome: string; categoria: string | null; qtdDia: number; valorDia: number; margemDia: number }
+export interface Plano {
+  metaDia: number; pedidosDia: number; pedidosHora: number
+  crescimentoPedidos: number | null; crescimentoTicket: number | null
+  gapTicket: number; pctAdicional: number | null; adicionaisDia: number | null
+  produtos: PlanoLinhaProduto[]; bebidasDia: number; sobremesasDia: number; pratosDia: number; cmvLimite: number | null
+  pessoas: { frente: number; balcao: number; cozinha: number }
+  necessarias: { atendimento: number; cozinha: number }
+  faltam: { atendimento: number; cozinha: number }
+  metaIndividual: { atendimento: number | null; cozinhaPratos: number | null }
+  alertas: { nivel: 'erro' | 'aviso' | 'info'; texto: string }[]
+}
+
+/** Transforma a meta de faturamento em tudo o que precisa acontecer: pedidos, ticket, adicionais, produtos, pessoas. Parâmetros de capacidade são suposições editáveis. */
+export function gerarPlano(e: PlanoEntrada): Plano {
+  const alertas: Plano['alertas'] = []
+  const metaDia = e.diasOperacao > 0 ? r2(e.metaMes / e.diasOperacao) : 0
+  const pedidosDia = e.ticketMeta > 0 ? metaDia / e.ticketMeta : 0
+  const pedidosHora = e.horasOperacao > 0 ? pedidosDia / e.horasOperacao : 0
+  const gap = e.ticketAtual != null ? Math.max(0, e.ticketMeta - e.ticketAtual) : 0
+  const pctAd = e.valorAdicional > 0 && e.ticketAtual != null ? Math.min(1, gap / e.valorAdicional) : null
+  const tot = e.produtos.reduce((s, p) => s + Math.max(0, p.share), 0)
+  const linhas: PlanoLinhaProduto[] = e.produtos.filter(p => p.preco > 0).map(p => {
+    const sh = tot > 0 ? Math.max(0, p.share) / tot : 1 / e.produtos.length
+    const valorDia = metaDia * sh
+    return { nome: p.nome, categoria: p.categoria, qtdDia: Math.ceil(valorDia / p.preco - 1e-9), valorDia: r2(valorDia), margemDia: r2(valorDia * (1 - p.custo / p.preco)) }
+  })
+  const soma = (f: (l: PlanoLinhaProduto) => boolean) => linhas.filter(f).reduce((s, l) => s + l.qtdDia, 0)
+  const bebidasDia = soma(l => ehBebida(l.categoria)), sobremesasDia = soma(l => ehSobremesa(l.categoria))
+  const pratosDia = soma(l => !ehBebida(l.categoria) && !ehSobremesa(l.categoria))
+  const precoPorNome = new Map(e.produtos.map(p => [p.nome, p]))
+  const cmv = tot > 0 ? e.produtos.filter(p => p.preco > 0).reduce((s, p) => s + Math.max(0, p.share) / tot * (p.custo / p.preco), 0) : null
+  const pessoas = { frente: 0, balcao: 0, cozinha: 0 }
+  for (const m of e.equipe) if (m.setor === 'frente' || m.setor === 'balcao' || m.setor === 'cozinha') pessoas[m.setor]++
+  // 5x2: em um dia comum só 5/7 da equipe está presente
+  const presAtend = (pessoas.frente + pessoas.balcao) * 5 / 7, presCoz = pessoas.cozinha * 5 / 7
+  const nAtend = e.capacidade.atendimento > 0 ? Math.ceil(pedidosHora / e.capacidade.atendimento) : 0
+  const nCoz = e.capacidade.cozinha > 0 && e.horasOperacao > 0 ? Math.ceil(pratosDia / e.horasOperacao / e.capacidade.cozinha) : 0
+  const faltam = { atendimento: Math.max(0, nAtend - Math.round(presAtend)), cozinha: Math.max(0, nCoz - Math.round(presCoz)) }
+  const nAt = pessoas.frente + pessoas.balcao
+
+  if (!(e.metaMes > 0)) alertas.push({ nivel: 'erro', texto: 'Informe a meta de faturamento do mês.' })
+  if (!(e.ticketMeta > 0)) alertas.push({ nivel: 'erro', texto: 'Informe o ticket médio da meta.' })
+  if (e.ticketAtual == null) alertas.push({ nivel: 'aviso', texto: 'Sem ticket médio atual: não dá para saber quanto precisa subir. Informe-o ou lance vendas com nº do pedido.' })
+  else if (e.ticketMeta > 0 && e.ticketMeta < e.ticketAtual) alertas.push({ nivel: 'info', texto: `O ticket da meta (R$ ${e.ticketMeta.toFixed(2)}) está abaixo do atual (R$ ${e.ticketAtual.toFixed(2)}): a meta será cumprida só com mais pedidos.` })
+  if (e.produtos.length === 0) alertas.push({ nivel: 'erro', texto: 'Escolha os produtos que entram na meta.' })
+  else if (e.produtos.some(p => !(p.preco > 0))) alertas.push({ nivel: 'aviso', texto: 'Há produto sem preço: ele fica de fora das quantidades.' })
+  if (e.produtos.length && e.produtos.some(p => p.preco > 0 && p.custo <= 0)) alertas.push({ nivel: 'aviso', texto: 'Há produto sem custo: o CMV limite e a margem ficam subestimados.' })
+  if (nAt === 0 && pessoas.cozinha === 0) alertas.push({ nivel: 'erro', texto: 'Nenhum colaborador cadastrado nos setores. Cadastre a equipe.' })
+  else if (e.equipe.length && (pessoas.frente + pessoas.balcao === 0)) alertas.push({ nivel: 'aviso', texto: 'Ninguém em Frente de loja ou Balcão: as metas individuais de venda ficam sem responsável.' })
+  if (pctAd != null && pctAd > 0.6) alertas.push({ nivel: 'aviso', texto: `Para chegar ao ticket da meta, ${Math.round(pctAd * 100)}% dos pedidos precisariam de um adicional: meta agressiva. Considere subir o preço médio dos combos ou reduzir o ticket da meta.` })
+  if (e.pedidosDiaAtual != null && e.pedidosDiaAtual > 0 && pedidosDia / e.pedidosDiaAtual > 1.5) alertas.push({ nivel: 'aviso', texto: `A meta exige ${Math.round((pedidosDia / e.pedidosDiaAtual - 1) * 100)}% mais pedidos por dia do que hoje: confirme se é realista.` })
+  if (faltam.atendimento > 0) alertas.push({ nivel: 'aviso', texto: `Atendimento: seriam necessárias ~${nAtend} pessoas por turno de pico e a equipe cobre ~${Math.round(presAtend)} por dia (5x2). Faltam ~${faltam.atendimento}.` })
+  if (faltam.cozinha > 0) alertas.push({ nivel: 'aviso', texto: `Cozinha: seriam necessárias ~${nCoz} pessoas e a equipe cobre ~${Math.round(presCoz)} por dia (5x2). Faltam ~${faltam.cozinha}.` })
+  void precoPorNome
+  return {
+    metaDia, pedidosDia: Math.ceil(pedidosDia - 1e-9), pedidosHora: r2(pedidosHora),
+    crescimentoPedidos: e.pedidosDiaAtual && e.pedidosDiaAtual > 0 ? pedidosDia / e.pedidosDiaAtual - 1 : null,
+    crescimentoTicket: e.ticketAtual && e.ticketAtual > 0 ? e.ticketMeta / e.ticketAtual - 1 : null,
+    gapTicket: r2(gap), pctAdicional: pctAd, adicionaisDia: pctAd != null ? Math.ceil(pedidosDia * pctAd) : null,
+    produtos: linhas, bebidasDia, sobremesasDia, pratosDia, cmvLimite: cmv,
+    pessoas, necessarias: { atendimento: nAtend, cozinha: nCoz }, faltam,
+    metaIndividual: { atendimento: nAt > 0 ? r2(metaDia / nAt) : null, cozinhaPratos: pessoas.cozinha > 0 ? Math.ceil(pratosDia / pessoas.cozinha) : null },
+    alertas,
+  }
+}
