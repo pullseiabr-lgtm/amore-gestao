@@ -395,6 +395,18 @@ export function calcularPremios(p: { tiers: Tier[]; min_ic: number; colabs: { id
   })
 }
 
+/** premiação diluída na meta diária: cada dia em que a meta individual (ajustada pela escala) foi batida paga valor_dia; o potencial é dias escalados × valor_dia */
+export function calcularPremioDiario(p: { valor_dia: number; min_ic: number; colabs: { id: string }[]; diasConf: Map<string, number>; diasPend: Map<string, number>; diasPrevistos: Map<string, number>; ic: Map<string, number | null> }): PremioCalc[] {
+  return p.colabs.map(c => {
+    const ic = p.ic.get(c.id) ?? null
+    const elegivel = p.min_ic <= 0 || (ic != null && ic >= p.min_ic)
+    const conf = p.diasConf.get(c.id) || 0, pend = p.diasPend.get(c.id) || 0
+    return { colab_id: c.id, potencial: r2((p.diasPrevistos.get(c.id) || 0) * p.valor_dia), conquistado: elegivel ? r2(conf * p.valor_dia) : 0, pendente: elegivel ? r2(pend * p.valor_dia) : 0,
+      faixa: conf + pend > 0 ? `${conf} dia(s) de meta${pend ? ` (+${pend} em validação)` : ''}` : null, elegivel,
+      motivo: elegivel ? null : ic == null ? 'Sem Índice de Comprometimento no período' : `Índice de Comprometimento ${ic} abaixo do mínimo ${p.min_ic}` }
+  })
+}
+
 // ═══ AMORE PERFORMANCE IA (regras determinísticas, sem modelo de linguagem) ═
 export interface Alerta { tipo: string; severidade: 'info' | 'atencao' | 'critico'; titulo: string; detalhe: string }
 export function diagnosticar(p: {
@@ -540,7 +552,8 @@ export function gerarPlano(e: PlanoEntrada): Plano {
     gapTicket: r2(gap), pctAdicional: pctAd, adicionaisDia: pctAd != null ? Math.ceil(pedidosDia * pctAd) : null,
     produtos: linhas, bebidasDia, sobremesasDia, pratosDia, cmvLimite: cmv,
     pessoas, necessarias: { atendimento: nAtend, cozinha: nCoz }, faltam,
-    metaIndividual: { atendimento: nAt > 0 ? r2(metaDia / nAt) : null, cozinhaPratos: pessoas.cozinha > 0 ? Math.ceil(pratosDia / pessoas.cozinha) : null },
+    // escala 5x2: cada pessoa trabalha ~5 de 7 dias, então a meta por DIA TRABALHADO é a meta do dia ÷ (pessoas × 5/7)
+    metaIndividual: { atendimento: nAt > 0 ? r2(metaDia / (nAt * 5 / 7)) : null, cozinhaPratos: pessoas.cozinha > 0 ? Math.ceil(pratosDia / (pessoas.cozinha * 5 / 7) - 1e-9) : null },
     alertas,
   }
 }

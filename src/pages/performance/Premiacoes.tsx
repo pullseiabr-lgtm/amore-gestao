@@ -1,10 +1,11 @@
 import { useState } from 'react'
 import { brl } from '../../lib/beneficiamento'
 import { csv } from '../../lib/jornada'
-import { CFG_IC_PADRAO, calcularPremios, indiceComprometimento } from '../../lib/performance'
+import { CFG_IC_PADRAO, calcularPremioDiario, calcularPremios, indiceComprometimento } from '../../lib/performance'
 import type { Tier } from '../../lib/performance'
 import { Card, Field, KpiGrid, Kpi, Modal, NumInp, Row, Table, Td, Th, Vazio, COR } from '../beneficiamento/ui'
 import { baixar } from '../jornada/Indicadores'
+import { itensPublicados } from '../jornada/dados'
 import { dmy, jornadasDe, ok, sb } from './dados'
 import type { PCtx } from './dados'
 
@@ -28,18 +29,28 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
     const cfg = { ...CFG_IC_PADRAO, tolerancia_min: p.config.tolerancia_min ?? CFG_IC_PADRAO.tolerancia_min }
     const ic = new Map(gente.map(c => [c.id, indiceComprometimento(c.id, jornadasDe(j).filter(x => x.data >= camp.inicio), j.ocorrencias, ate, cfg).ic]))
     const base = gente.filter(c => !camp.setor || (j.setores.find(s => s.id === c.setor_id)?.nome || '').toLowerCase().includes(camp.setor === 'frente' ? 'frente' : camp.setor === 'balcao' ? 'balc' : 'coz'))
+    if (camp.modo === 'diario') {
+      const dias = (st: string[]) => new Map(gente.map(c => [c.id, new Set(pts.filter(x => x.colab_id === c.id && x.evento === 'meta_individual' && st.includes(x.status)).map(x => x.data)).size]))
+      const publicados = itensPublicados(j).filter(i => i.data >= camp.inicio && i.data <= camp.fim)
+      const nDias = Math.round(((new Date(camp.fim).getTime() - new Date(camp.inicio).getTime()) / 86400000 + 1) * 5 / 7)
+      const previstos = new Map(gente.map(c => { const mine = publicados.filter(i => i.colaborador_id === c.id && i.tipo === 'trabalho').length; return [c.id, mine || nDias] }))
+      const cf = dias(['confirmado']), cp = dias(['pendente'])
+      return calcularPremioDiario({ valor_dia: camp.valor_dia, min_ic: camp.min_ic, colabs: base, diasConf: cf, diasPend: cp, diasPrevistos: previstos, ic }).map(r => ({ ...r, conf: cf.get(r.colab_id) || 0, pend: cp.get(r.colab_id) || 0, ic: ic.get(r.colab_id) ?? null }))
+    }
     return calcularPremios({ tiers: camp.tiers, min_ic: camp.min_ic, colabs: base, confirmados: soma(['confirmado']), pendentes: soma(['pendente']), ic }).map(r => ({ ...r, conf: soma(['confirmado']).get(r.colab_id) || 0, pend: soma(['pendente']).get(r.colab_id) || 0, ic: ic.get(r.colab_id) ?? null }))
   })()
 
   const salvarCamp = () => acao(async () => {
-    const tiers: Tier[] = (ed.tiers as Tier[]).filter(x => String(x.nome).trim() || x.min_pontos || x.valor).map(x => ({ nome: String(x.nome).trim(), min_pontos: Number(x.min_pontos) || 0, valor: Number(x.valor) || 0 }))
+    const diario = ed.modo === 'diario'
+    if (diario && !(Number(ed.valor_dia) > 0)) throw new Error('Informe o valor pago por dia de meta batida.')
+    const tiers: Tier[] = diario ? [] : (ed.tiers as Tier[]).filter(x => String(x.nome).trim() || x.min_pontos || x.valor).map(x => ({ nome: String(x.nome).trim(), min_pontos: Number(x.min_pontos) || 0, valor: Number(x.valor) || 0 }))
     if (tiers.some(x => !x.nome)) throw new Error('Toda faixa precisa de um nome (ex.: Meta individual).')
     if (tiers.some(x => !(x.min_pontos > 0))) throw new Error('Toda faixa precisa de pontos mínimos maiores que zero.')
     if (tiers.some(x => !(x.valor > 0))) throw new Error('Toda faixa precisa de um valor em R$ maior que zero.')
     if (new Set(tiers.map(x => x.min_pontos)).size !== tiers.length) throw new Error('Duas faixas têm os mesmos pontos mínimos: use pontuações diferentes.')
     if (!ed.nome.trim() || !ed.inicio || !ed.fim) throw new Error('Informe nome e período de apuração.')
-    if (!tiers.length) throw new Error('Adicione ao menos uma faixa de premiação.')
-    const row = { nome: ed.nome.trim(), unidade, tipo: ed.tipo, setor: ed.setor || null, inicio: ed.inicio, fim: ed.fim, tiers, min_ic: ed.min_ic, min_perf: 0, status: ed.status, obs: ed.obs?.trim() || null }
+    if (!diario && !tiers.length) throw new Error('Adicione ao menos uma faixa de premiação.')
+    const row = { nome: ed.nome.trim(), unidade, tipo: ed.tipo, setor: ed.setor || null, inicio: ed.inicio, fim: ed.fim, tiers, modo: ed.modo || 'faixas', valor_dia: diario ? Number(ed.valor_dia) : 0, min_ic: ed.min_ic, min_perf: 0, status: ed.status, obs: ed.obs?.trim() || null }
     if (ed.id) await ok(sb.from('perf_campanhas').update(row).eq('id', ed.id)); else await ok(sb.from('perf_campanhas').insert(row))
     setEd(null)
   }, 'Campanha salva.')
@@ -62,10 +73,10 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
     <div style={{ display: 'grid', gap: 12 }}>
       <div style={{ background: '#FEF3C7', border: '1px solid #F59E0B', borderRadius: 10, padding: '8px 12px', fontSize: 12.5 }}>⚖️ As regras trabalhistas, tributárias e de remuneração variável precisam ser validadas (contador/jurídico) antes de pagar premiação. Este módulo calcula e registra; <b>não paga</b> nem integra folha.</div>
 
-      <Card title="Campanhas" right={editor && <button className="btn bp bsm" onClick={() => setEd({ nome: '', tipo: 'individual', setor: '', inicio: hoje.slice(0, 8) + '01', fim: hoje, min_ic: 70, status: 'ativa', obs: '', tiers: [{ nome: 'Meta individual', min_pontos: 200, valor: 50 }, { nome: 'Supermeta', min_pontos: 400, valor: 100 }, { nome: 'Melhor do mês', min_pontos: 600, valor: 150 }] })}>➕ Nova campanha</button>}>
+      <Card title="Campanhas" right={editor && <button className="btn bp bsm" onClick={() => setEd({ nome: '', tipo: 'individual', setor: '', inicio: hoje.slice(0, 8) + '01', fim: hoje, min_ic: 70, status: 'ativa', obs: '', modo: 'faixas', valor_dia: 0, tiers: [{ nome: 'Meta individual', min_pontos: 200, valor: 50 }, { nome: 'Supermeta', min_pontos: 400, valor: 100 }, { nome: 'Melhor do mês', min_pontos: 600, valor: 150 }] })}>➕ Nova campanha</button>}>
         {!camps.length ? <Vazio>Nenhuma campanha. Crie uma com as faixas de pontos e valores.</Vazio> : <Table min={680}><thead><tr><Th>Campanha</Th><Th>Tipo</Th><Th>Período</Th><Th>Faixas</Th><Th right>IC mín.</Th><Th>Status</Th>{editor && <Th />}</tr></thead><tbody>
           {camps.map(c => <tr key={c.id} style={{ borderTop: '1px solid var(--border)', background: camp?.id === c.id ? '#fff7ed' : undefined, cursor: 'pointer' }} onClick={() => setSel(c.id)}>
-            <Td bold>{c.nome}</Td><Td>{TIPOS.find(t => t[0] === c.tipo)?.[1]}</Td><Td>{dmy(c.inicio)} a {dmy(c.fim)}</Td><Td>{c.tiers.map(t => `${t.nome}: ${t.min_pontos} pts → ${brl(t.valor, 0)}`).join(' · ')}</Td><Td right>{c.min_ic}</Td><Td>{c.status}</Td>
+            <Td bold>{c.nome}</Td><Td>{TIPOS.find(t => t[0] === c.tipo)?.[1]}</Td><Td>{dmy(c.inicio)} a {dmy(c.fim)}</Td><Td>{c.modo === 'diario' ? `${brl(c.valor_dia)} por dia de meta batida (escala 5x2)` : c.tiers.map(t => `${t.nome}: ${t.min_pontos} pts → ${brl(t.valor, 0)}`).join(' · ')}</Td><Td right>{c.min_ic}</Td><Td>{c.status}</Td>
             {editor && <Td right><button className="btn bo bsm" onClick={e => { e.stopPropagation(); setEd({ ...c, setor: c.setor || '', obs: c.obs || '', tiers: c.tiers.map(x => ({ ...x })) }) }}>✏️</button></Td>}</tr>)}
         </tbody></Table>}
       </Card>
@@ -103,7 +114,9 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
           <Field label="Fim da apuração" w={160}><input className="inp" type="date" value={ed.fim} onChange={e => setEd({ ...ed, fim: e.target.value })} /></Field>
           <Field label="Índice de Comprometimento mínimo" w={200} hint="0 = não exige"><NumInp value={ed.min_ic} onChange={v => setEd({ ...ed, min_ic: Math.round(v) })} /></Field>
           <Field label="Status" w={140}><select className="sel" value={ed.status} onChange={e => setEd({ ...ed, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativa">Ativa</option><option value="encerrada">Encerrada</option></select></Field></Row>
-        <div style={{ margin: '4px 0 10px' }}>
+        <Row><Field label="Como a premiação é calculada" w={330}><select className="sel" value={ed.modo || 'faixas'} onChange={e => setEd({ ...ed, modo: e.target.value })}><option value="faixas">Por faixas de pontos</option><option value="diario">Diluída por dia de meta batida (escala 5x2)</option></select></Field>
+          {ed.modo === 'diario' && <Field label="Valor por dia de meta batida (R$)" w={230} hint="meta individual ajustada pela escala"><NumInp value={ed.valor_dia || 0} onChange={v => setEd({ ...ed, valor_dia: v })} /></Field>}</Row>
+        {ed.modo === 'diario' ? <div style={{ fontSize: 12.5, background: 'var(--bg)', borderRadius: 8, padding: 10, marginBottom: 10 }}>Cada dia trabalhado em que a colaboradora bate a própria meta (já ajustada pela escala e pelas horas) soma o valor acima. Dia de folga não conta nem prejudica. O potencial é o número de dias escalados × valor do dia. O Índice de Comprometimento mínimo continua valendo e o gestor ainda valida cada dia.</div> : <div style={{ margin: '4px 0 10px' }}>
           <b style={{ fontSize: 13 }}>Faixas de premiação</b>
           <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>Quem juntar os pontos mínimos de uma faixa ganha o valor dela (vale a maior faixa atingida). Ex.: 200 pontos → R$ 50.</div>
           {ed.tiers.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 120px 36px', gap: 6, fontSize: 11, color: 'var(--muted)', fontWeight: 600, marginBottom: 2 }}><span>Nome da faixa</span><span>Pontos mínimos</span><span>Valor (R$)</span><span /></div>}
@@ -117,7 +130,7 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
             </div>
           })}
           <button className="btn bo bsm" onClick={() => setEd({ ...ed, tiers: [...ed.tiers, { nome: '', min_pontos: 0, valor: 0 }] })}>➕ Adicionar faixa</button>
-        </div>
+        </div>}
         <Field label="Critérios / observações (visíveis a quem tem acesso)"><textarea className="inp" rows={2} value={ed.obs} onChange={e => setEd({ ...ed, obs: e.target.value })} style={{ width: '100%' }} /></Field>
       </Modal>}
     </div>

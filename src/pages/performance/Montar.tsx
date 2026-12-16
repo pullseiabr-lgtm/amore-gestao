@@ -8,7 +8,7 @@ import type { PCtx } from './dados'
 
 interface Dados {
   metaMes: number; fechados: string; horas: number
-  ticketAtual: number; ticketMeta: number; pedidosDia: number; valorAdicional: number
+  ticketAtual: number; ticketMeta: number; pedidosDia: number; valorAdicional: number; cmvMeta?: number
   cap: { atendimento: number; cozinha: number }
   prod: Record<string, { on: boolean; share: number }>
 }
@@ -70,7 +70,7 @@ export default function MontarTab({ j, p, unidade, hoje, acao, recarregar }: PCt
   const pedidosAtual = d.pedidosDia > 0 ? d.pedidosDia : hist.pedidosDia
   const escolhidos = catalogo.filter(x => d.prod[x.nome]?.on)
   const somaShare = escolhidos.reduce((s, x) => s + (d.prod[x.nome]?.share || 0), 0)
-  const fechadosL = d.fechados.split(/[\s,;]+/).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x))
+  const fechadosL = d.fechados.split(/[\s,;]+/).map(x => { const m = x.match(/^(\d{2})[/-](\d{2})[/-](\d{4})$/); return m ? `${m[3]}-${m[2]}-${m[1]}` : x }).filter(x => /^\d{4}-\d{2}-\d{2}$/.test(x))
   const diasOp = Number(fim.slice(8)) - fechadosL.filter(f => f >= ini && f <= fim).length
   const equipe = gente.map(c => ({ id: c.id, nome: c.nome, setor: setorKey(j, c.id) }))
 
@@ -120,7 +120,8 @@ export default function MontarTab({ j, p, unidade, hoje, acao, recarregar }: PCt
     Object.entries(dist).forEach(([dia, v]) => rows.push({ ...base, escopo: 'loja', tipo: 'faturamento', valor: v, periodo: 'dia', inicio: dia, fim: dia }))
     rows.push({ ...base, escopo: 'loja', tipo: 'ticket', valor: d.ticketMeta, periodo: 'mes', inicio: ini, fim })
     if (plano.pctAdicional != null && plano.pctAdicional > 0) rows.push({ ...base, escopo: 'loja', tipo: 'venda_adicional', valor: Math.round(plano.pctAdicional * 1000) / 10, periodo: 'mes', inicio: ini, fim })
-    if (plano.cmvLimite != null) rows.push({ ...base, escopo: 'loja', tipo: 'cmv', valor: Math.round(plano.cmvLimite * 1000) / 10, periodo: 'mes', inicio: ini, fim })
+    const cmvFinal = d.cmvMeta && d.cmvMeta > 0 ? d.cmvMeta : plano.cmvLimite != null ? Math.round(plano.cmvLimite * 1000) / 10 : null
+    if (cmvFinal != null) rows.push({ ...base, escopo: 'loja', tipo: 'cmv', valor: cmvFinal, periodo: 'mes', inicio: ini, fim })
     plano.produtos.forEach(l => rows.push({ ...base, escopo: 'produto', produto: l.nome, tipo: 'qtd_produto', valor: l.qtdDia, periodo: 'dia', inicio: ini, fim }))
     if (plano.bebidasDia > 0) rows.push({ ...base, escopo: 'loja', tipo: 'bebidas', valor: plano.bebidasDia, periodo: 'dia', inicio: ini, fim })
     if (plano.sobremesasDia > 0) rows.push({ ...base, escopo: 'loja', tipo: 'sobremesas', valor: plano.sobremesasDia, periodo: 'dia', inicio: ini, fim })
@@ -153,7 +154,7 @@ export default function MontarTab({ j, p, unidade, hoje, acao, recarregar }: PCt
       <Passo n={1} titulo="Meta de faturamento da loja" feito={feito[0]} dica="Quanto a loja precisa faturar no mês. O sistema divide por dia da semana usando o histórico de vendas.">
         <Row>
           <Field label="Meta do mês (R$)" w={200}><NumInp value={d.metaMes} onChange={v => set({ metaMes: v })} /></Field>
-          <Field label="Dias fechados (AAAA-MM-DD, vírgula)" hint="não entram na divisão"><input className="inp" value={d.fechados} onChange={e => set({ fechados: e.target.value })} /></Field>
+          <Field label="Dias fechados (DD/MM/AAAA, separe por vírgula)" hint="não entram na divisão; vazio = todos os dias operam"><input className="inp" value={d.fechados} onChange={e => set({ fechados: e.target.value })} /></Field>
           <Field label="Horas de operação por dia" w={170}><NumInp value={d.horas} onChange={v => set({ horas: v })} /></Field>
         </Row>
         {d.metaMes > 0 && <div style={{ fontSize: 13 }}>{diasOp} dias de operação → <b>{brl(plano.metaDia, 0)}</b> por dia em média.</div>}
@@ -165,6 +166,7 @@ export default function MontarTab({ j, p, unidade, hoje, acao, recarregar }: PCt
           <Field label="Ticket médio da META (R$)" w={200}><NumInp value={d.ticketMeta} onChange={v => set({ ticketMeta: v })} /></Field>
           <Field label="Pedidos por dia hoje" w={170} hint={hist.pedidosDia != null ? `histórico: ${hist.pedidosDia}/dia` : undefined}><NumInp value={d.pedidosDia || hist.pedidosDia || 0} onChange={v => set({ pedidosDia: v })} /></Field>
           <Field label="Valor médio de 1 adicional (R$)" w={200} hint="bebida/sobremesa vendida a mais"><NumInp value={d.valorAdicional} onChange={v => set({ valorAdicional: v })} /></Field>
+          <Field label="CMV da meta (%)" w={150} hint={plano.cmvLimite != null ? `pelos custos: ${fmtPct(plano.cmvLimite * 100)}` : 'defina a meta'}><NumInp value={d.cmvMeta || 0} onChange={v => set({ cmvMeta: v })} /></Field>
         </Row>
         {ticketAtual != null && d.ticketMeta > 0 && <div style={{ fontSize: 13 }}>Subir de <b>{brl(ticketAtual)}</b> para <b>{brl(d.ticketMeta)}</b> ({plano.crescimentoTicket != null ? (plano.crescimentoTicket >= 0 ? '+' : '') + fmtPct(plano.crescimentoTicket * 100) : ''}).</div>}
       </Passo>
@@ -216,7 +218,7 @@ export default function MontarTab({ j, p, unidade, hoje, acao, recarregar }: PCt
             <Kpi label="Pedidos por dia" value={plano.pedidosDia} sub={`${plano.pedidosHora.toLocaleString('pt-BR')} por hora${plano.crescimentoPedidos != null ? ` · ${plano.crescimentoPedidos >= 0 ? '+' : ''}${fmtPct(plano.crescimentoPedidos * 100, 0)} vs hoje` : ''}`} cor={COR.ouro} />
             <Kpi label="Ticket" value={`${ticketAtual != null ? brl(ticketAtual) : '?'} → ${brl(d.ticketMeta)}`} sub={plano.gapTicket > 0 ? `+${brl(plano.gapTicket)} por pedido` : 'sem aumento necessário'} cor={COR.verde} />
             <Kpi label="Venda adicional" value={plano.pctAdicional != null ? fmtPct(plano.pctAdicional * 100, 0) : '—'} sub={plano.adicionaisDia != null ? `${plano.adicionaisDia} adicionais por dia (${brl(d.valorAdicional)} cada)` : 'informe o ticket atual'} cor={COR.vermelho} />
-            <Kpi label="CMV limite" value={plano.cmvLimite != null ? fmtPct(plano.cmvLimite * 100) : '—'} sub="média ponderada dos produtos" cor={COR.cinza} />
+            <Kpi label="CMV da meta" value={d.cmvMeta && d.cmvMeta > 0 ? fmtPct(d.cmvMeta) : plano.cmvLimite != null ? fmtPct(plano.cmvLimite * 100) : '—'} sub={d.cmvMeta && plano.cmvLimite != null && plano.cmvLimite * 100 > d.cmvMeta + 0.5 ? `custos cadastrados dão ${fmtPct(plano.cmvLimite * 100)}: confira os custos` : 'média ponderada dos produtos'} cor={d.cmvMeta && plano.cmvLimite != null && plano.cmvLimite * 100 > d.cmvMeta + 0.5 ? COR.vermelho : COR.cinza} />
           </KpiGrid>
 
           {plano.produtos.length > 0 && <div style={{ marginTop: 12 }}><b style={{ fontSize: 13 }}>Produtos: quanto vender por dia</b><Table min={560}><thead><tr><Th>Produto</Th><Th right>Unidades/dia</Th><Th right>Faturamento/dia</Th><Th right>Margem/dia</Th></tr></thead><tbody>
@@ -230,7 +232,7 @@ export default function MontarTab({ j, p, unidade, hoje, acao, recarregar }: PCt
               <Field label="Pratos por pessoa/hora (cozinha)" w={240}><NumInp value={d.cap.cozinha} onChange={v => set({ cap: { ...d.cap, cozinha: v } })} /></Field>
             </Row>
             <Table min={560}><thead><tr><Th>Setor</Th><Th right>Cadastrados</Th><Th right>Necessário por dia</Th><Th>Situação</Th><Th>Meta individual por dia</Th></tr></thead><tbody>
-              <tr style={{ borderTop: '1px solid var(--border)' }}><Td bold>Frente + Balcão</Td><Td right>{plano.pessoas.frente + plano.pessoas.balcao}</Td><Td right>{plano.necessarias.atendimento}</Td><Td cor={plano.faltam.atendimento ? COR.vermelho : COR.verde}>{plano.faltam.atendimento ? `faltam ~${plano.faltam.atendimento}` : 'equipe suficiente'}</Td><Td>{plano.metaIndividual.atendimento != null ? `${brl(plano.metaIndividual.atendimento, 0)} em vendas` : '—'}</Td></tr>
+              <tr style={{ borderTop: '1px solid var(--border)' }}><Td bold>Frente + Balcão</Td><Td right>{plano.pessoas.frente + plano.pessoas.balcao}</Td><Td right>{plano.necessarias.atendimento}</Td><Td cor={plano.faltam.atendimento ? COR.vermelho : COR.verde}>{plano.faltam.atendimento ? `faltam ~${plano.faltam.atendimento}` : 'equipe suficiente'}</Td><Td>{plano.metaIndividual.atendimento != null ? `${brl(plano.metaIndividual.atendimento, 0)} em vendas (por dia trabalhado, escala 5x2)` : '—'}</Td></tr>
               <tr style={{ borderTop: '1px solid var(--border)' }}><Td bold>Cozinha</Td><Td right>{plano.pessoas.cozinha}</Td><Td right>{plano.necessarias.cozinha}</Td><Td cor={plano.faltam.cozinha ? COR.vermelho : COR.verde}>{plano.faltam.cozinha ? `faltam ~${plano.faltam.cozinha}` : 'equipe suficiente'}</Td><Td>{plano.metaIndividual.cozinhaPratos != null ? `${plano.metaIndividual.cozinhaPratos} pratos` : '—'}</Td></tr>
             </tbody></Table></div>
         </>}

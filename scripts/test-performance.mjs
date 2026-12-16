@@ -224,7 +224,7 @@ console.log(`\n${n} testes ok`)
   teste('plano: capacidade da equipe 5x2 acusa falta de gente; metas individuais', () => {
     const p = P.gerarPlano(entrada())
     assert.ok(p.necessarias.atendimento >= 1); assert.equal(p.pessoas.frente, 4); assert.equal(p.pessoas.cozinha, 2)
-    assert.equal(p.metaIndividual.atendimento, 2500); assert.equal(p.metaIndividual.cozinhaPratos, 70)
+    assert.equal(p.metaIndividual.atendimento, 3500); assert.equal(p.metaIndividual.cozinhaPratos, 98)   // 5x2: meta por dia trabalhado
     const pouca = P.gerarPlano(entrada({ equipe: [{ id: 'a', nome: 'a', setor: 'frente' }, { id: 'e', nome: 'e', setor: 'cozinha' }] }))
     assert.ok(pouca.faltam.atendimento > 0 && pouca.alertas.some(a => /Faltam/.test(a.texto)))
   })
@@ -237,3 +237,14 @@ console.log(`\n${n} testes ok`)
   })
 }
 console.log(`\n${n} testes ok (com plano)`)
+
+// ───── Premiação diluída por dia de meta batida
+teste('premiação diária: dias batidos × valor, potencial pela escala, IC mínimo e folga', () => {
+  const r = P.calcularPremioDiario({ valor_dia: 18, min_ic: 70, colabs: [{ id: 'a' }, { id: 'b' }, { id: 'c' }],
+    diasConf: new Map([['a', 5], ['b', 5], ['c', 0]]), diasPend: new Map([['a', 2]]), diasPrevistos: new Map([['a', 12], ['b', 12], ['c', 12]]), ic: new Map([['a', 95], ['b', 60], ['c', 90]]) })
+  const a = r.find(x => x.colab_id === 'a'), b = r.find(x => x.colab_id === 'b'), c = r.find(x => x.colab_id === 'c')
+  assert.equal(a.conquistado, 90); assert.equal(a.pendente, 36); assert.equal(a.potencial, 216); assert.match(a.faixa, /5 dia\(s\) de meta \(\+2 em validação\)/)
+  assert.equal(b.conquistado, 0); assert.equal(b.elegivel, false); assert.match(b.motivo, /abaixo do mínimo 70/)
+  assert.equal(c.conquistado, 0); assert.equal(c.faixa, null)
+})
+console.log(`\n${n} testes ok (com premiação diária)`)

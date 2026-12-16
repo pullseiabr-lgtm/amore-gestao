@@ -58,15 +58,16 @@
   function perf(m) {
     var p = dados.perf, c = card('Seu desempenho hoje')
     c.appendChild(novo('div', 'big', money(p.vendido_dia)))
-    if (p.meta_dia) {
+    if (p.folga_hoje) c.appendChild(novo('div', 'sub', '🌿 Hoje é sua folga na escala. A meta diária vale só nos dias em que você trabalha.'))
+    if (p.meta_dia && !p.folga_hoje) {
       var pct = Math.round(p.vendido_dia / p.meta_dia * 100)
       c.appendChild(novo('div', 'sub', 'Meta diária: ' + money(p.meta_dia)))
       var b = novo('div', 'bar'), i = novo('i'); i.style.width = Math.min(100, pct) + '%'; if (pct < 60) i.style.background = '#d97706'; b.appendChild(i); c.appendChild(b)
       c.appendChild(novo('div', 'sub', pct + '% atingido' + (pct >= 100 ? ' — meta batida! 🎉' : ' · faltam ' + money(p.meta_dia - p.vendido_dia))))
-    } else c.appendChild(novo('div', 'sub', 'Ainda não há meta diária cadastrada para você.'))
+    } else if (!p.folga_hoje) c.appendChild(novo('div', 'sub', 'Ainda não há meta diária cadastrada para você.'))
     var g = novo('div', 'grid')
     g.appendChild(kpi(String(p.pedidos_dia || 0), 'vendas hoje')); g.appendChild(kpi(p.ticket_dia ? money(p.ticket_dia) : '—', 'ticket médio'))
-    g.appendChild(kpi(money(p.vendido_mes), 'vendido no mês')); g.appendChild(kpi(p.meta_mes ? Math.round(p.vendido_mes / p.meta_mes * 100) + '%' : '—', p.meta_mes ? 'da meta de ' + money(p.meta_mes) : 'meta mensal'))
+    g.appendChild(kpi(money(p.vendido_mes), 'vendido no mês')); g.appendChild(kpi(p.meta_mes ? Math.round(p.vendido_mes / p.meta_mes * 100) + '%' : '—', p.meta_mes ? 'da meta de ' + money(p.meta_mes) + ' (dias escalados)' : 'meta mensal'))
     c.appendChild(g); m.appendChild(c)
     var c2 = card('Pontos e premiação')
     var g2 = novo('div', 'grid'); g2.appendChild(kpi(String(p.pontos_confirmados), 'pontos confirmados no mês')); g2.appendChild(kpi(String(p.pontos_pendentes), 'aguardando validação')); c2.appendChild(g2)
