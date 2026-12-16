@@ -20,7 +20,7 @@ export default function ComunicacaoTab({ j, p, unidade, hoje, acao, editor }: PC
   const [itens, setItens] = useState<Item[]>([])
   const [leituras, setLeituras] = useState<Leitura[]>([])
   const [novo, setNovo] = useState<any>(null)
-  const [tipoMsg, setTipoMsg] = useState<'performance' | 'tarefas' | 'comunicado'>('performance')
+  const [tipoMsg, setTipoMsg] = useState<'performance' | 'tarefas' | 'comunicado' | 'apresentacao'>('performance')
   const [itemMsg, setItemMsg] = useState('')
   const [marcados, setMarcados] = useState<Record<string, boolean>>({})
   const [enviando, setEnviando] = useState(false)
@@ -94,6 +94,7 @@ export default function ComunicacaoTab({ j, p, unidade, hoje, acao, editor }: PC
       if (!t.length) return null
       return `Olá, ${nome}! Você tem ${t.length} tarefa(s) pendente(s):\n${t.slice(0, 5).map(x => `• ${x.titulo}${x.prazo ? ` (até ${dmy(x.prazo)})` : ''}`).join('\n')}\n\nVeja e conclua no portal:\n${link}`
     }
+    if (tipoMsg === 'apresentacao') return `Olá, ${nome}! Preparamos uma apresentação do Amore Performance só para você: sua meta, como funcionam os 100 pontos do dia e a premiação da equipe, com um simulador para você entender sua parte.\n\nVeja aqui:\n${location.origin}/apresentacao-performance.html?t=${a.portal_token}`
     const it = itens.find(x => x.id === itemMsg); if (!it || !destinatarios(it).includes(cid)) return null
     return `Olá, ${nome}! Novo ${NOME_TIPO[it.tipo]?.toLowerCase() || 'registro'}: *${it.titulo}*.\n\nLeia no seu portal:\n${link}`
   }
@@ -161,7 +162,8 @@ export default function ComunicacaoTab({ j, p, unidade, hoje, acao, editor }: PC
 
       <Card title="Enviar por WhatsApp (você confere antes)">
         <Row>
-          <Field label="Mensagem" w={240}><select className="sel" value={tipoMsg} onChange={e => { setTipoMsg(e.target.value as any); setMarcados({}) }}><option value="performance">Performance do dia</option><option value="tarefas">Tarefas pendentes</option><option value="comunicado">Aviso de novo registro</option></select></Field>
+          <Field label="Mensagem" w={240}><select className="sel" value={tipoMsg} onChange={e => { setTipoMsg(e.target.value as any); setMarcados({}) }}><option value="performance">Performance do dia</option><option value="tarefas">Tarefas pendentes</option><option value="comunicado">Aviso de novo registro</option><option value="apresentacao">Apresentação do Amore Performance (após aprovação)</option></select></Field>
+          {tipoMsg === 'apresentacao' && gente[0] && ac(gente[0].id) && <div style={{ alignSelf: 'end' }}><button className="btn bo bsm" onClick={() => { navigator.clipboard.writeText(`${location.origin}/apresentacao-performance.html?t=${ac(gente[0].id)!.portal_token}&prev=1`) }}>Copiar link da prévia (para aprovação)</button></div>}
           {tipoMsg === 'comunicado' && <Field label="Qual registro"><select className="sel" value={itemMsg} onChange={e => { setItemMsg(e.target.value); setMarcados({}) }}><option value="">Escolha…</option>{abertos.map(i => <option key={i.id} value={i.id}>{NOME_TIPO[i.tipo]}: {i.titulo}</option>)}</select></Field>}
         </Row>
         {!editor ? <Vazio>Somente gestor envia mensagens.</Vazio> : !elegiveis.length ? <Vazio>Ninguém elegível: é preciso WhatsApp cadastrado, consentimento registrado e acesso ativo.</Vazio> : !lista.length ? <Vazio>Nada a enviar para esta mensagem{tipoMsg === 'comunicado' && !itemMsg ? ': escolha o registro' : ''}.</Vazio> : <>

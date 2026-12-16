@@ -248,3 +248,43 @@ teste('premiação diária: dias batidos × valor, potencial pela escala, IC mí
   assert.equal(c.conquistado, 0); assert.equal(c.faixa, null)
 })
 console.log(`\n${n} testes ok (com premiação diária)`)
+
+// ───── Placar diário de 100 pontos e prêmio coletivo
+{
+  const D = '2027-03-10'
+  const v = (colab, valor, o = {}) => ({ unidade: 'L', data: D, colab_id: colab, setor: 'frente', canal: null, pedido_ref: o.ped ?? null, produto: o.prod ?? 'X', categoria: null, qtd: o.qtd ?? 1, valor, custo: 0, adicional: !!o.ad, status: o.st ?? 'valida' })
+  const entrada = (vendasDia, extra = {}) => ({ data: D, colabs: [{ id: 'a', setor: 'frente' }, { id: 'b', setor: 'frente' }], vendasDia, metaDiaLoja: 2250,
+    metaIndividual: new Map([['a', 787.5], ['b', 787.5]]), metaAdicionalPct: 50, metaEstrategicos: 10, estrategicos: new Set(['prato']), jornadas: [], indicadores: [], tolerancia: 5, ...extra })
+  const tiers = [{ nome: '100%', min_pontos: 100, valor: 50 }, { nome: '110%', min_pontos: 110, valor: 75 }, { nome: '120%', min_pontos: 120, valor: 100 }]
+  teste('placar: 40 vendas + 20 produtos + 20 execução + 20 disciplina somam 100 no dia perfeito', () => {
+    const vs = [v('a', 787.5, { ped: '1', ad: true, prod: 'Prato', qtd: 10 }), v('b', 787.5, { ped: '2', ad: true, prod: 'Prato', qtd: 10 })]
+    const pl = P.placarDia(entrada(vs))
+    assert.equal(pl.colabs[0].total, 100); assert.equal(pl.colabs[0].vendas, 40); assert.equal(pl.colabs[0].produtos, 20)
+    assert.ok(Math.abs(pl.atingLoja - 1575 / 2250) < 1e-9)
+  })
+  teste('placar: proporcional à meta, cancelado não conta, erro tira 5, atraso derruba pontualidade', () => {
+    const vs = [v('a', 393.75, { ped: '1' }), v('a', 5000, { ped: '2', st: 'cancelada' })]
+    const pl = P.placarDia(entrada(vs, { indicadores: [{ unidade: 'L', data: D, colab_id: 'a', setor: 'frente', indicador: 'erros', valor: 2 }], jornadas: [{ colaborador_id: 'a', data: D, previsto_min: 480, trabalhado_min: 480, atraso_min: 20, saida_antecipada_min: 0, falta: false }] }))
+    const a = pl.colabs.find(c => c.colab_id === 'a')
+    assert.equal(a.vendas, 20); assert.equal(a.produtividade, 10); assert.equal(a.disciplina, 10); assert.equal(pl.faturamento, 393.75)
+    assert.equal(pl.colabs.find(c => c.colab_id === 'b').presente, false)
+  })
+  teste('prêmio coletivo: faixa pelo atingimento da loja e divisão proporcional à nota', () => {
+    const mk = (a, b) => ({ data: D, atingLoja: 1.1, faturamento: 2475, meta: 2250, colabs: [{ colab_id: 'a', presente: true, total: a, vendas: 0, produtos: 0, produtividade: 0, disciplina: 0, notas: [] }, { colab_id: 'b', presente: true, total: b, vendas: 0, produtos: 0, produtividade: 0, disciplina: 0, notas: [] }] })
+    const r = P.premioColetivoDia(mk(100, 50), tiers, new Set(['a', 'b']))
+    assert.equal(r.pool, 75); assert.equal(r.faixa, '110%'); assert.equal(r.partes.get('a'), 50); assert.equal(r.partes.get('b'), 25)
+    assert.equal([...r.partes.values()].reduce((s, x) => s + x, 0), 75)
+    assert.equal(P.premioColetivoDia({ ...mk(100, 100), atingLoja: 0.99 }, tiers, new Set(['a', 'b'])).pool, 0)
+    assert.equal(P.premioColetivoDia({ ...mk(100, 100), atingLoja: 1.2 }, tiers, new Set(['a', 'b'])).pool, 100)
+    const so = P.premioColetivoDia(mk(100, 100), tiers, new Set(['a']))   // b inelegível: tudo para a
+    assert.equal(so.partes.get('a'), 75); assert.equal(so.partes.has('b'), false)
+  })
+  teste('prêmio coletivo no período: ontem conquistado, hoje pendente, IC mínimo', () => {
+    const ent = d => ({ ...entrada([v('a', 1200, { ped: d + '1', ad: true, prod: 'Prato', qtd: 10 }), v('b', 1200, { ped: d + '2', ad: true, prod: 'Prato', qtd: 10 })]), data: d })
+    const r = P.calcularPremioColetivo({ datas: ['2027-03-09', '2027-03-10'], hoje: '2027-03-10', tiers, min_ic: 70, colabs: [{ id: 'a' }, { id: 'b' }], ic: new Map([['a', 95], ['b', 60]]), entradaDia: ent })
+    const a = r.find(x => x.colab_id === 'a'), b = r.find(x => x.colab_id === 'b')
+    assert.equal(a.conquistado, 50); assert.equal(a.pendente, 50)   // b é inelegível: a leva a faixa 100% (2.400 de 2.250 = 106%)
+    assert.equal(b.conquistado, 0); assert.equal(b.elegivel, false); assert.equal(a.dias, 2)
+  })
+  console.log(`\n${n} testes ok (com placar de 100 pontos)`)
+}

@@ -407,6 +407,110 @@ export function calcularPremioDiario(p: { valor_dia: number; min_ic: number; col
   })
 }
 
+// ═══ PLACAR DIÁRIO DE 100 PONTOS + PREMIAÇÃO COLETIVA ═══════════════════════
+export const PESOS_PLACAR = { vendas: 40, produtos: 20, produtividade: 20, disciplina: 20 } as const
+export interface PlacarEntrada {
+  data: string
+  colabs: { id: string; setor: string | null }[]
+  vendasDia: Venda[]                         // todas as vendas da unidade no dia
+  metaDiaLoja: number
+  metaIndividual: Map<string, number>        // meta de faturamento do dia por colaborador (por dia trabalhado)
+  metaAdicionalPct: number | null            // % dos pedidos com adicional (meta da loja)
+  metaEstrategicos: number | null            // unidades de produtos estratégicos por colaborador no dia
+  estrategicos: Set<string>                  // nomes normalizados dos produtos estratégicos
+  jornadas: JornadaDia[]                     // do dia
+  indicadores: Indicador[]                   // do dia
+  tolerancia: number
+}
+export interface PlacarColab { colab_id: string; presente: boolean; vendas: number; produtos: number; produtividade: number; disciplina: number; total: number; notas: string[] }
+export interface PlacarDia { data: string; atingLoja: number | null; faturamento: number; meta: number; colabs: PlacarColab[] }
+
+/** Nota do dia (0 a 100) de cada colaborador: vendas 40 · produtos e adicionais 20 · produtividade e execução 20 · disciplina 20.
+ *  Sem dado lançado (indicador ou ponto), o item conta cheio e a nota registra isso: ausência de registro não pune ninguém. */
+export function placarDia(e: PlacarEntrada): PlacarDia {
+  const validas = e.vendasDia.filter(v => v.status === 'valida')
+  const fat = r2(validas.reduce((s, v) => s + num(v.valor), 0))
+  const colabs: PlacarColab[] = e.colabs.map(c => {
+    const notas: string[] = []
+    const jo = e.jornadas.find(j => j.colaborador_id === c.id)
+    const vs = validas.filter(v => v.colab_id === c.id)
+    const presente = !!(vs.length || (jo && jo.previsto_min > 0 && !jo.falta && jo.trabalhado_min > 0) || (jo && !jo.falta && jo.trabalhado_min > 0))
+    if (!presente) return { colab_id: c.id, presente: false, vendas: 0, produtos: 0, produtividade: 0, disciplina: 0, total: 0, notas: ['não trabalhou no dia'] }
+    // vendas (40): meta individual do dia, ajustada pelas horas trabalhadas
+    const fator = jo && jo.previsto_min > 0 ? Math.max(0, Math.min(1.2, jo.trabalhado_min / jo.previsto_min)) : 1
+    const mi = (e.metaIndividual.get(c.id) || 0) * fator
+    const real = vs.reduce((s, v) => s + num(v.valor), 0)
+    const pv = mi > 0 ? PESOS_PLACAR.vendas * Math.min(1, real / mi) : PESOS_PLACAR.vendas
+    if (!(mi > 0)) notas.push('sem meta individual: vendas contam cheio')
+    // produtos e adicionais (20): 10 estratégicos + 10 adicional
+    const est = vs.filter(v => e.estrategicos.has(norm(v.produto))).reduce((s, v) => s + num(v.qtd), 0)
+    const pe = e.metaEstrategicos && e.metaEstrategicos > 0 ? 10 * Math.min(1, est / e.metaEstrategicos) : 10
+    const peds = new Set(vs.filter(v => v.pedido_ref).map(v => v.pedido_ref)), pAd = new Set(vs.filter(v => v.pedido_ref && v.adicional).map(v => v.pedido_ref))
+    const pctAd = peds.size ? pAd.size / peds.size : 0
+    const pa = e.metaAdicionalPct && e.metaAdicionalPct > 0 ? 10 * Math.min(1, pctAd / (e.metaAdicionalPct / 100)) : 10
+    // produtividade e execução (20): começa cheio; cada erro ou retrabalho lançado tira 5
+    const ind = e.indicadores.filter(i => i.colab_id === c.id)
+    const falhas = ind.filter(i => i.indicador === 'erros' || i.indicador === 'retrabalho').reduce((s, i) => s + num(i.valor), 0)
+    const pp = Math.max(0, PESOS_PLACAR.produtividade - 5 * falhas)
+    if (!ind.length) notas.push('sem indicador lançado: execução conta cheia')
+    // disciplina (20): pontualidade 10 + cumprimento da jornada 10
+    let pd = PESOS_PLACAR.disciplina
+    if (jo && jo.previsto_min > 0) {
+      const pont = jo.atraso_min <= e.tolerancia ? 10 : jo.atraso_min <= 15 ? 5 : 0
+      const cumpr = 10 * Math.min(1, jo.trabalhado_min / jo.previsto_min)
+      pd = pont + cumpr
+    } else notas.push('sem ponto registrado: disciplina conta cheia')
+    const total = Math.round(pv + pe + pa + pp + pd)
+    return { colab_id: c.id, presente: true, vendas: Math.round(pv), produtos: Math.round(pe + pa), produtividade: Math.round(pp), disciplina: Math.round(pd), total, notas }
+  })
+  return { data: e.data, atingLoja: e.metaDiaLoja > 0 ? fat / e.metaDiaLoja : null, faturamento: fat, meta: e.metaDiaLoja, colabs }
+}
+
+/** Prêmio coletivo do dia: o valor da faixa de atingimento da loja é dividido entre as pessoas elegíveis, proporcional à nota do dia. */
+export function premioColetivoDia(placar: PlacarDia, tiers: Tier[], elegiveis: Set<string>): { pool: number; faixa: string | null; partes: Map<string, number> } {
+  const partes = new Map<string, number>()
+  const ating = placar.atingLoja == null ? 0 : placar.atingLoja * 100
+  const faixa = [...tiers].sort((a, b) => b.min_pontos - a.min_pontos).find(t => ating + 1e-9 >= t.min_pontos)
+  if (!faixa) return { pool: 0, faixa: null, partes }
+  const quem = placar.colabs.filter(c => c.presente && elegiveis.has(c.colab_id) && c.total > 0)
+  const soma = quem.reduce((s, c) => s + c.total, 0)
+  if (soma <= 0) return { pool: faixa.valor, faixa: faixa.nome, partes }
+  let usado = 0
+  quem.forEach(c => { const v = Math.floor(faixa.valor * 100 * c.total / soma) / 100; partes.set(c.colab_id, v); usado += v })
+  const resto = Math.round((faixa.valor - usado) * 100)   // centavos que sobraram vão para a maior nota
+  if (resto > 0 && quem.length) { const top = [...quem].sort((a, b) => b.total - a.total)[0]; partes.set(top.colab_id, r2((partes.get(top.colab_id) || 0) + resto / 100)) }
+  return { pool: faixa.valor, faixa: faixa.nome, partes }
+}
+
+/** Soma o prêmio coletivo no período: dias anteriores a hoje contam como conquistado; o dia de hoje fica pendente (vendas ainda abertas). */
+export function calcularPremioColetivo(p: { datas: string[]; hoje: string; tiers: Tier[]; min_ic: number; colabs: { id: string }[]; ic: Map<string, number | null>; entradaDia: (data: string) => PlacarEntrada }): (PremioCalc & { dias: number; media: number | null })[] {
+  const elegivel = (id: string) => p.min_ic <= 0 || ((p.ic.get(id) ?? null) != null && (p.ic.get(id) as number) >= p.min_ic)
+  const ok = new Set(p.colabs.filter(c => elegivel(c.id)).map(c => c.id))
+  const conq = new Map<string, number>(), pend = new Map<string, number>(), pot = new Map<string, number>(), dias = new Map<string, number>(), soma = new Map<string, number>(), nd = new Map<string, number>()
+  const maximo = p.tiers.reduce((m, t) => Math.max(m, t.valor), 0)
+  for (const data of p.datas) {
+    if (data > p.hoje) continue
+    const pl = placarDia(p.entradaDia(data))
+    const pres = pl.colabs.filter(c => c.presente)
+    if (!pres.length) continue
+    const r = premioColetivoDia(pl, p.tiers, ok)
+    pres.forEach(c => {
+      pot.set(c.colab_id, r2((pot.get(c.colab_id) || 0) + maximo / pres.length))
+      soma.set(c.colab_id, (soma.get(c.colab_id) || 0) + c.total); nd.set(c.colab_id, (nd.get(c.colab_id) || 0) + 1)
+    })
+    r.partes.forEach((v, id) => {
+      const alvo = data < p.hoje ? conq : pend
+      alvo.set(id, r2((alvo.get(id) || 0) + v)); if (v > 0) dias.set(id, (dias.get(id) || 0) + 1)
+    })
+  }
+  return p.colabs.map(c => {
+    const el = elegivel(c.id), ic = p.ic.get(c.id) ?? null
+    return { colab_id: c.id, potencial: pot.get(c.id) || 0, conquistado: el ? conq.get(c.id) || 0 : 0, pendente: el ? pend.get(c.id) || 0 : 0,
+      faixa: (dias.get(c.id) || 0) > 0 ? `${dias.get(c.id)} dia(s) com prêmio` : null, elegivel: el, dias: dias.get(c.id) || 0, media: nd.get(c.id) ? Math.round((soma.get(c.id) || 0) / (nd.get(c.id) as number)) : null,
+      motivo: el ? null : ic == null ? 'Sem Índice de Comprometimento no período' : `Índice de Comprometimento ${ic} abaixo do mínimo ${p.min_ic}` }
+  })
+}
+
 // ═══ AMORE PERFORMANCE IA (regras determinísticas, sem modelo de linguagem) ═
 export interface Alerta { tipo: string; severidade: 'info' | 'atencao' | 'critico'; titulo: string; detalhe: string }
 export function diagnosticar(p: {

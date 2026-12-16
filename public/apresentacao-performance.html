@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Amore Performance — Sua apresentação</title>
+<style>
+  :root{--c:#6B1212;--cl:#8a2a2a;--bg:#f7f2ee;--t:#2b1d1d;--m:#6b6b6b;--b:#eadfd8;--ok:#16a34a;--o:#E0A83E}
+  body.flow{--c:#2E7D34;--cl:#6DC06A;--bg:#f3f8f3;--t:#1f2a1f;--b:#dbe9db}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);font-family:system-ui,Segoe UI,Arial,sans-serif;color:var(--t);line-height:1.45}
+  .prev{background:#fef3c7;color:#92400e;text-align:center;font-weight:700;font-size:13px;padding:8px 12px}
+  .capa{background:var(--cl);color:#fff;padding:26px 18px 24px}
+  body:not(.flow) .capa{background:var(--c)}
+  .capa small{opacity:.9;font-size:12.5px;text-transform:uppercase;letter-spacing:.06em}
+  .capa h1{margin:6px 0 4px;font-size:26px} .capa p{margin:0;font-size:14.5px;opacity:.95}
+  main{max-width:640px;margin:0 auto;padding:14px 12px 50px}
+  section{background:#fff;border:1px solid var(--b);border-radius:14px;padding:16px;margin-bottom:14px}
+  h2{margin:0 0 10px;font-size:14px;color:var(--c);text-transform:uppercase;letter-spacing:.04em}
+  .big{font-size:34px;font-weight:800;color:var(--c);line-height:1.1}.sub{font-size:13px;color:var(--m)}
+  .g{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .k{background:var(--bg);border-radius:10px;padding:10px}.k b{display:block;font-size:19px;color:var(--c)}.k span{font-size:12px;color:var(--m)}
+  .pt{margin:9px 0}.pt .l{display:flex;justify-content:space-between;font-size:14px;font-weight:700}.pt .l span{color:var(--c)}
+  .pt .bar{height:10px;background:#eee;border-radius:6px;overflow:hidden;margin:4px 0 2px}.pt .bar i{display:block;height:100%;background:var(--c);border-radius:6px}
+  .pt small{color:var(--m);font-size:12.5px}
+  table{width:100%;border-collapse:collapse;font-size:14px}th,td{padding:8px 6px;text-align:left;border-top:1px solid var(--b)}th{border-top:0;font-size:11.5px;color:var(--m);text-transform:uppercase}td.r,th.r{text-align:right}
+  .sim{background:var(--bg);border-radius:12px;padding:12px;margin-top:10px}
+  .sim label{display:block;font-size:12.5px;font-weight:700;margin:8px 0 2px}
+  .sim select,.sim input[type=range]{width:100%}.sim select{padding:8px;border-radius:8px;border:1px solid var(--b);font-size:14px}
+  .res{background:var(--c);color:#fff;border-radius:12px;padding:12px;text-align:center;margin-top:10px}.res b{font-size:26px;display:block}
+  ol{margin:6px 0 0 18px;padding:0}li{margin:5px 0;font-size:14px}
+  .btn{display:block;text-align:center;background:var(--c);color:#fff;text-decoration:none;font-weight:700;padding:14px;border-radius:12px;margin-top:10px}
+  .d{display:flex;justify-content:space-between;padding:7px 0;border-top:1px solid var(--b);font-size:14px}.d:first-of-type{border-top:0}
+  .nota{font-size:12px;color:var(--m);margin-top:6px}
+  .logo{height:30px;display:block;margin-bottom:10px;filter:invert(1);mix-blend-mode:screen}
+</style>
+</head>
+<body>
+<div id="prev" class="prev" style="display:none">PRÉVIA · AGUARDANDO APROVAÇÃO DO ESDRAS — esta é a apresentação que a colaboradora receberá</div>
+<div class="capa"><img id="logo" class="logo" src="poke-video/fotos/flow-logo.png" alt="Flow" style="display:none"><small>Amore Performance</small><h1 id="t">Sua apresentação</h1><p id="s">Carregando…</p></div>
+<main id="m"></main>
+<script>
+  // chave pública (anon): a função só devolve os dados do dono do link e a regra da unidade
+  var SB = 'https://xdwnsqkzgopymufsuccr.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhkd25zcWt6Z29weW11ZnN1Y2NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNjk5NjIsImV4cCI6MjA5Mzc0NTk2Mn0.WXT4cSJuTBMIYYinpfX76eTVPUeDT7qFtyLmhCh89zk'
+  var qs = new URLSearchParams(location.search), token = qs.get('t')
+  var el = function (id) { return document.getElementById(id) }
+  var money = function (v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
+  var br = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7) }
+  var DIAS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
+  function novo(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e }
+  function sec(titulo) { var s = novo('section'); s.appendChild(novo('h2', '', titulo)); el('m').appendChild(s); return s }
+  function kpis(s, lista) { var g = novo('div', 'g'); lista.forEach(function (x) { var k = novo('div', 'k'); k.appendChild(novo('b', '', x[0])); k.appendChild(novo('span', '', x[1])); g.appendChild(k) }); s.appendChild(g) }
+  function ponto(s, nome, pts, desc) { var p = novo('div', 'pt'), l = novo('div', 'l'); l.appendChild(novo('div', '', nome)); l.appendChild(novo('span', '', pts + ' pontos')); p.appendChild(l); var b = novo('div', 'bar'), i = novo('i'); i.style.width = pts + '%'; b.appendChild(i); p.appendChild(b); p.appendChild(novo('small', '', desc)); s.appendChild(p) }
+
+  function montar(d) {
+    var flow = /^flow/i.test(d.unidade); document.body.className = flow ? 'flow' : ''; el('logo').style.display = flow ? 'block' : 'none'
+    if (qs.get('prev')) el('prev').style.display = 'block'
+    el('t').textContent = 'Olá, ' + d.nome + '!'
+    el('s').textContent = d.unidade + (d.setor ? ' · ' + d.setor : '') + ' — veja como vamos acompanhar e reconhecer o seu resultado'
+
+    var s1 = sec('1 · Sua meta')
+    s1.appendChild(novo('div', 'big', money(d.meta_loja_dia || 2250)))
+    s1.appendChild(novo('div', 'sub', 'meta diária da loja'))
+    var k = [[d.meta_individual_dia ? money(d.meta_individual_dia) : '—', 'sua meta por dia trabalhado']]
+    if (d.ticket_meta) k.push([money(d.ticket_meta), 'ticket médio da meta'])
+    if (d.adicional_meta) k.push([Math.round(d.adicional_meta) + '%', 'dos pedidos com 1 adicional'])
+    kpis(s1, k)
+    s1.appendChild(novo('div', 'nota', 'Na escala 5x2 você trabalha cerca de 5 de cada 7 dias: sua meta vale só nos dias em que você está escalada. Na folga não há meta.'))
+    if (d.produtos && d.produtos.length) {
+      var t = novo('table'); t.innerHTML = '<thead><tr><th>Produto estratégico (meta da loja por dia)</th><th class="r">Unidades</th></tr></thead>'
+      var tb = novo('tbody'); d.produtos.forEach(function (p) { var tr = novo('tr'); tr.appendChild(novo('td', '', p.nome)); tr.appendChild(novo('td', 'r', String(Math.round(p.qtd)))); tb.appendChild(tr) }); t.appendChild(tb)
+      var w = novo('div'); w.style.marginTop = '12px'; w.appendChild(t); s1.appendChild(w)
+    }
+
+    var s2 = sec('2 · Seus 100 pontos do dia')
+    s2.appendChild(novo('div', 'sub', 'Cada dia trabalhado gera uma nota de 0 a 100. É ela que define a sua parte da premiação.'))
+    ponto(s2, 'Resultado de vendas', 40, 'quanto você vendeu em relação à sua meta do dia (vendas canceladas ou estornadas não contam)')
+    ponto(s2, 'Produtos e adicionais', 20, 'produtos estratégicos vendidos e pedidos com adicional')
+    ponto(s2, 'Produtividade e execução', 20, 'atendimento sem erros e sem retrabalho')
+    ponto(s2, 'Disciplina operacional', 20, 'pontualidade e cumprimento da jornada')
+
+    var c = d.campanha
+    var s3 = sec('3 · Premiação coletiva do dia')
+    if (!c) s3.appendChild(novo('div', 'sub', 'A campanha de premiação será confirmada pela gestão.'))
+    else {
+      s3.appendChild(novo('div', 'sub', 'Quando a loja bate a meta do dia, existe um prêmio para a equipe. Ele é dividido entre quem trabalhou no dia, proporcional à nota de cada uma. Campanha ' + c.nome + ' · de ' + br(c.inicio) + ' a ' + br(c.fim) + '.'))
+      var t2 = novo('table'); t2.innerHTML = '<thead><tr><th>Atingimento da meta da loja</th><th class="r">Prêmio do dia (equipe)</th></tr></thead>'
+      var b2 = novo('tbody'); b2.appendChild((function () { var tr = novo('tr'); tr.appendChild(novo('td', '', 'Abaixo de ' + c.faixas[0].min_pontos + '%')); tr.appendChild(novo('td', 'r', 'R$ 0')); return tr })())
+      c.faixas.forEach(function (f) { var tr = novo('tr'); tr.appendChild(novo('td', '', f.min_pontos + '%' + (f === c.faixas[c.faixas.length - 1] ? ' ou mais' : ''))); tr.appendChild(novo('td', 'r', money(f.valor))); b2.appendChild(tr) }); t2.appendChild(b2)
+      var w2 = novo('div'); w2.style.marginTop = '10px'; w2.appendChild(t2); s3.appendChild(w2)
+      if (c.min_ic) s3.appendChild(novo('div', 'nota', 'Para receber, o seu Índice de Comprometimento (pontualidade e assiduidade) precisa ser de pelo menos ' + c.min_ic + '.'))
+
+      // simulador personalizado
+      var sim = novo('div', 'sim'); sim.appendChild(novo('b', '', 'Simule a sua parte, ' + d.nome))
+      var l1 = novo('label', '', 'Quanto a loja atinge da meta do dia'); var sel = novo('select')
+      c.faixas.forEach(function (f) { var o = novo('option', '', f.min_pontos + '% da meta · prêmio ' + money(f.valor)); o.value = f.valor; sel.appendChild(o) })
+      var l2 = novo('label', '', 'Sua nota do dia: '); var nv = novo('span', '', '90'); l2.appendChild(nv)
+      var r1 = novo('input'); r1.type = 'range'; r1.min = 40; r1.max = 100; r1.value = 90
+      var l3 = novo('label', '', 'Pessoas da equipe trabalhando no dia: '); var pv = novo('span', '', String(Math.max(2, Math.round((d.equipe || 4) * 5 / 7)))); l3.appendChild(pv)
+      var r2 = novo('input'); r2.type = 'range'; r2.min = 1; r2.max = Math.max(4, d.equipe || 4); r2.value = pv.textContent
+      var l4 = novo('label', '', 'Nota média das colegas: '); var mv = novo('span', '', '90'); l4.appendChild(mv)
+      var r3 = novo('input'); r3.type = 'range'; r3.min = 40; r3.max = 100; r3.value = 90
+      var res = novo('div', 'res'), rv = novo('b'); res.appendChild(novo('span', '', 'Sua parte estimada nesse dia')); res.appendChild(rv)
+      var calc = function () { var n = +r2.value, eu = +r1.value, med = +r3.value, pool = +sel.value; nv.textContent = eu; pv.textContent = n; mv.textContent = med
+        var tot = eu + (n - 1) * med; rv.textContent = money(tot > 0 ? pool * eu / tot : 0) }
+      ;[sel, r1, r2, r3].forEach(function (x) { x.oninput = calc; x.onchange = calc }); calc()
+      ;[l1, sel, l2, r1, l3, r2, l4, r3, res].forEach(function (x) { sim.appendChild(x) })
+      sim.appendChild(novo('div', 'nota', 'Estimativa para ajudar a entender a regra. O valor real depende do dia fechado e da conferência da gestão.'))
+      s3.appendChild(sim)
+    }
+
+    var s4 = sec('4 · Como o dia é fechado')
+    var ol = novo('ol'); ['Acompanhamento das vendas durante o expediente.', 'Encerramento e consolidação das vendas do dia.', 'Conferência de cancelamentos e estornos.', 'Cálculo automático dos pontos.', 'Divulgação do resultado e da premiação, com validação da gestão.'].forEach(function (x) { ol.appendChild(novo('li', '', x)) }); s4.appendChild(ol)
+    s4.appendChild(novo('div', 'nota', 'Você pode contestar qualquer pontuação. A pontuação não substitui medida disciplinar e não gera desconto no salário.'))
+
+    var s5 = sec('5 · Seus próximos dias na escala')
+    if (!d.escala || !d.escala.length) s5.appendChild(novo('div', 'sub', 'Sua escala ainda não foi publicada. Assim que sair, ela aparece aqui e no seu portal.'))
+    else d.escala.forEach(function (i) { var r = novo('div', 'd'), nomes = { folga: 'Folga', ferias: 'Férias', afastamento: 'Afastamento', indisponivel: 'Indisponível' }
+      r.appendChild(novo('b', '', DIAS[new Date(i.data + 'T12:00:00Z').getUTCDay()] + ' ' + br(i.data))); r.appendChild(novo('span', '', i.tipo === 'trabalho' ? i.inicio.slice(0, 5) + ' às ' + i.fim.slice(0, 5) : nomes[i.tipo] || i.tipo)); s5.appendChild(r) })
+
+    var s6 = sec('6 · Acompanhe tudo no seu portal')
+    s6.appendChild(novo('div', 'sub', 'No seu portal pessoal você vê, a qualquer momento: quanto vendeu hoje, quanto falta para a meta, seus pontos, sua escala, banco de horas, tarefas e comunicados.'))
+    var a = novo('a', 'btn', 'Abrir meu portal'); a.href = 'portal.html?t=' + encodeURIComponent(token); s6.appendChild(a)
+  }
+  async function carregar() {
+    try {
+      var r = await fetch(SB + '/rest/v1/rpc/portal_apresentacao', { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ p_token: token }) })
+      var d = r.ok ? await r.json() : null
+      if (!d) { el('s').textContent = 'Link inválido ou acesso bloqueado. Fale com seu gerente.'; return }
+      montar(d)
+    } catch (e) { el('s').textContent = 'Não foi possível carregar. Tente de novo em instantes.' }
+  }
+  if (token) carregar(); else el('s').textContent = 'Link inválido. Fale com seu gerente.'
+</script>
+</body>
+</html>

@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { brl } from '../../lib/beneficiamento'
 import { csv } from '../../lib/jornada'
-import { CFG_IC_PADRAO, calcularPremioDiario, calcularPremios, indiceComprometimento } from '../../lib/performance'
+import { CFG_IC_PADRAO, calcularPremioColetivo, calcularPremioDiario, calcularPremios, indiceComprometimento, norm } from '../../lib/performance'
 import type { Tier } from '../../lib/performance'
 import { Card, Field, KpiGrid, Kpi, Modal, NumInp, Row, Table, Td, Th, Vazio, COR } from '../beneficiamento/ui'
 import { baixar } from '../jornada/Indicadores'
 import { itensPublicados } from '../jornada/dados'
-import { dmy, jornadasDe, ok, sb } from './dados'
+import { dmy, jornadasDe, metaDoDia, ok, sb } from './dados'
 import type { PCtx } from './dados'
 
 const TIPOS = [['individual', 'Individual'], ['equipe', 'Por equipe'], ['loja', 'Por loja'], ['produto', 'Por produto'], ['campanha', 'Por campanha'], ['produtividade', 'Por produtividade'], ['qualidade', 'Por qualidade']]
@@ -29,6 +29,23 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
     const cfg = { ...CFG_IC_PADRAO, tolerancia_min: p.config.tolerancia_min ?? CFG_IC_PADRAO.tolerancia_min }
     const ic = new Map(gente.map(c => [c.id, indiceComprometimento(c.id, jornadasDe(j).filter(x => x.data >= camp.inicio), j.ocorrencias, ate, cfg).ic]))
     const base = gente.filter(c => !camp.setor || (j.setores.find(s => s.id === c.setor_id)?.nome || '').toLowerCase().includes(camp.setor === 'frente' ? 'frente' : camp.setor === 'balcao' ? 'balc' : 'coz'))
+    if (camp.modo === 'coletivo_dia') {
+      const datas: string[] = []; for (let d = camp.inicio; d <= camp.fim && datas.length < 400; d = addUm(d)) datas.push(d)
+      const estr = new Set(p.produtos.filter(x => x.estrategico).map(x => norm(x.nome)))
+      const entradaDia = (data: string) => {
+        const doDia = jornadasDe(j).filter(x => x.data === data)
+        const metaEstr = p.metas.filter(m => m.ativo && m.unidade === unidade && m.escopo === 'produto' && m.tipo === 'qtd_produto' && estr.has(norm(m.produto))).reduce((s, m) => s + (metaDoDia(p.metas, unidade, data, 'produto', 'qtd_produto', x => x.id === m.id) || 0), 0)
+        return {
+          data, colabs: base.map(c => ({ id: c.id, setor: null })), vendasDia: p.vendas.filter(v => v.unidade === unidade && v.data === data) as any,
+          metaDiaLoja: metaDoDia(p.metas, unidade, data, 'loja', 'faturamento') || 0,
+          metaIndividual: new Map(base.map(c => [c.id, metaDoDia(p.metas, unidade, data, 'colaborador', 'faturamento', m => m.colab_id === c.id) || 0])),
+          metaAdicionalPct: metaDoDia(p.metas, unidade, data, 'loja', 'venda_adicional'),
+          metaEstrategicos: metaEstr > 0 && base.length ? metaEstr / (base.length * 5 / 7) : null,
+          estrategicos: estr, jornadas: doDia, indicadores: p.indicadores.filter(i => i.unidade === unidade && i.data === data) as any, tolerancia: cfg.tolerancia_min,
+        }
+      }
+      return calcularPremioColetivo({ datas, hoje, tiers: camp.tiers, min_ic: camp.min_ic, colabs: base, ic, entradaDia }).map(r => ({ ...r, conf: r.dias, pend: 0, ic: ic.get(r.colab_id) ?? null }))
+    }
     if (camp.modo === 'diario') {
       const dias = (st: string[]) => new Map(gente.map(c => [c.id, new Set(pts.filter(x => x.colab_id === c.id && x.evento === 'meta_individual' && st.includes(x.status)).map(x => x.data)).size]))
       const publicados = itensPublicados(j).filter(i => i.data >= camp.inicio && i.data <= camp.fim)
@@ -42,6 +59,7 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
 
   const salvarCamp = () => acao(async () => {
     const diario = ed.modo === 'diario'
+    if (ed.modo === 'coletivo_dia' && !ed.tiers.length) throw new Error('Adicione as faixas de atingimento da loja (ex.: 100% = R$ 50).')
     if (diario && !(Number(ed.valor_dia) > 0)) throw new Error('Informe o valor pago por dia de meta batida.')
     const tiers: Tier[] = diario ? [] : (ed.tiers as Tier[]).filter(x => String(x.nome).trim() || x.min_pontos || x.valor).map(x => ({ nome: String(x.nome).trim(), min_pontos: Number(x.min_pontos) || 0, valor: Number(x.valor) || 0 }))
     if (tiers.some(x => !x.nome)) throw new Error('Toda faixa precisa de um nome (ex.: Meta individual).')
@@ -76,7 +94,7 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
       <Card title="Campanhas" right={editor && <button className="btn bp bsm" onClick={() => setEd({ nome: '', tipo: 'individual', setor: '', inicio: hoje.slice(0, 8) + '01', fim: hoje, min_ic: 70, status: 'ativa', obs: '', modo: 'faixas', valor_dia: 0, tiers: [{ nome: 'Meta individual', min_pontos: 200, valor: 50 }, { nome: 'Supermeta', min_pontos: 400, valor: 100 }, { nome: 'Melhor do mês', min_pontos: 600, valor: 150 }] })}>➕ Nova campanha</button>}>
         {!camps.length ? <Vazio>Nenhuma campanha. Crie uma com as faixas de pontos e valores.</Vazio> : <Table min={680}><thead><tr><Th>Campanha</Th><Th>Tipo</Th><Th>Período</Th><Th>Faixas</Th><Th right>IC mín.</Th><Th>Status</Th>{editor && <Th />}</tr></thead><tbody>
           {camps.map(c => <tr key={c.id} style={{ borderTop: '1px solid var(--border)', background: camp?.id === c.id ? '#fff7ed' : undefined, cursor: 'pointer' }} onClick={() => setSel(c.id)}>
-            <Td bold>{c.nome}</Td><Td>{TIPOS.find(t => t[0] === c.tipo)?.[1]}</Td><Td>{dmy(c.inicio)} a {dmy(c.fim)}</Td><Td>{c.modo === 'diario' ? `${brl(c.valor_dia)} por dia de meta batida (escala 5x2)` : c.tiers.map(t => `${t.nome}: ${t.min_pontos} pts → ${brl(t.valor, 0)}`).join(' · ')}</Td><Td right>{c.min_ic}</Td><Td>{c.status}</Td>
+            <Td bold>{c.nome}</Td><Td>{TIPOS.find(t => t[0] === c.tipo)?.[1]}</Td><Td>{dmy(c.inicio)} a {dmy(c.fim)}</Td><Td>{c.modo === 'coletivo_dia' ? `Coletiva diária: ${c.tiers.map(t => `${t.min_pontos}% → ${brl(t.valor, 0)}`).join(' · ')}` : c.modo === 'diario' ? `${brl(c.valor_dia)} por dia de meta batida (escala 5x2)` : c.tiers.map(t => `${t.nome}: ${t.min_pontos} pts → ${brl(t.valor, 0)}`).join(' · ')}</Td><Td right>{c.min_ic}</Td><Td>{c.status}</Td>
             {editor && <Td right><button className="btn bo bsm" onClick={e => { e.stopPropagation(); setEd({ ...c, setor: c.setor || '', obs: c.obs || '', tiers: c.tiers.map(x => ({ ...x })) }) }}>✏️</button></Td>}</tr>)}
         </tbody></Table>}
       </Card>
@@ -114,12 +132,13 @@ export default function PremiacoesTab({ j, p, unidade, hoje, editor, acao }: PCt
           <Field label="Fim da apuração" w={160}><input className="inp" type="date" value={ed.fim} onChange={e => setEd({ ...ed, fim: e.target.value })} /></Field>
           <Field label="Índice de Comprometimento mínimo" w={200} hint="0 = não exige"><NumInp value={ed.min_ic} onChange={v => setEd({ ...ed, min_ic: Math.round(v) })} /></Field>
           <Field label="Status" w={140}><select className="sel" value={ed.status} onChange={e => setEd({ ...ed, status: e.target.value })}><option value="rascunho">Rascunho</option><option value="ativa">Ativa</option><option value="encerrada">Encerrada</option></select></Field></Row>
-        <Row><Field label="Como a premiação é calculada" w={330}><select className="sel" value={ed.modo || 'faixas'} onChange={e => setEd({ ...ed, modo: e.target.value })}><option value="faixas">Por faixas de pontos</option><option value="diario">Diluída por dia de meta batida (escala 5x2)</option></select></Field>
+        <Row><Field label="Como a premiação é calculada" w={330}><select className="sel" value={ed.modo || 'faixas'} onChange={e => setEd({ ...ed, modo: e.target.value })}><option value="faixas">Por faixas de pontos</option><option value="diario">Diluída por dia de meta batida (escala 5x2)</option><option value="coletivo_dia">Coletiva diária pelo atingimento da loja (placar de 100 pontos)</option></select></Field>
           {ed.modo === 'diario' && <Field label="Valor por dia de meta batida (R$)" w={230} hint="meta individual ajustada pela escala"><NumInp value={ed.valor_dia || 0} onChange={v => setEd({ ...ed, valor_dia: v })} /></Field>}</Row>
         {ed.modo === 'diario' ? <div style={{ fontSize: 12.5, background: 'var(--bg)', borderRadius: 8, padding: 10, marginBottom: 10 }}>Cada dia trabalhado em que a colaboradora bate a própria meta (já ajustada pela escala e pelas horas) soma o valor acima. Dia de folga não conta nem prejudica. O potencial é o número de dias escalados × valor do dia. O Índice de Comprometimento mínimo continua valendo e o gestor ainda valida cada dia.</div> : <div style={{ margin: '4px 0 10px' }}>
-          <b style={{ fontSize: 13 }}>Faixas de premiação</b>
+          <b style={{ fontSize: 13 }}>{ed.modo === 'coletivo_dia' ? 'Prêmio coletivo do dia, por atingimento da meta da loja' : 'Faixas de premiação'}</b>
+          {ed.modo === 'coletivo_dia' && <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>Em cada dia, a faixa atingida pela loja define o valor, e ele é dividido entre quem trabalhou no dia, proporcional à nota de 100 pontos (vendas 40 · produtos e adicionais 20 · produtividade e execução 20 · disciplina 20). Dias anteriores a hoje contam como conquistado; o dia de hoje fica pendente até o fechamento.</div>}
           <div style={{ fontSize: 11.5, color: 'var(--muted)', marginBottom: 6 }}>Quem juntar os pontos mínimos de uma faixa ganha o valor dela (vale a maior faixa atingida). Ex.: 200 pontos → R$ 50.</div>
-          {ed.tiers.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 120px 36px', gap: 6, fontSize: 11, color: 'var(--muted)', fontWeight: 600, marginBottom: 2 }}><span>Nome da faixa</span><span>Pontos mínimos</span><span>Valor (R$)</span><span /></div>}
+          {ed.tiers.length > 0 && <div style={{ display: 'grid', gridTemplateColumns: '1fr 120px 120px 36px', gap: 6, fontSize: 11, color: 'var(--muted)', fontWeight: 600, marginBottom: 2 }}><span>Nome da faixa</span><span>{ed.modo === 'coletivo_dia' ? 'Atingimento da loja (%)' : 'Pontos mínimos'}</span><span>{ed.modo === 'coletivo_dia' ? 'Prêmio do dia (R$)' : 'Valor (R$)'}</span><span /></div>}
           {ed.tiers.map((x: Tier, i: number) => {
             const mud = (patch: Partial<Tier>) => setEd({ ...ed, tiers: ed.tiers.map((y: Tier, n: number) => n === i ? { ...y, ...patch } : y) })
             return <div key={i} style={{ display: 'grid', gridTemplateColumns: '1fr 120px 120px 36px', gap: 6, marginBottom: 6 }}>
