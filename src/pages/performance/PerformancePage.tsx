@@ -11,6 +11,7 @@ import type { Base, Papel } from '../jornada/dados'
 import { carregarPerf } from './dados'
 import type { PCtx, PerfData } from './dados'
 import MontarTab from './Montar'
+import ComunicacaoTab from './Comunicacao'
 import DashboardTab from './Dashboard'
 import MetasTab from './Metas'
 import VendasTab from './Vendas'
@@ -21,7 +22,7 @@ import DisciplinaTab from './Disciplina'
 import IaTab from './Ia'
 import MeuTab from './Meu'
 
-type Aba = 'montar' | 'dashboard' | 'metas' | 'vendas' | 'setores' | 'gamificacao' | 'premiacoes' | 'disciplina' | 'ia' | 'meu'
+type Aba = 'comunicacao' | 'montar' | 'dashboard' | 'metas' | 'vendas' | 'setores' | 'gamificacao' | 'premiacoes' | 'disciplina' | 'ia' | 'meu'
 const GESTAO: Papel[] = ['admin', 'rh', 'gerente']
 const ABAS: { id: Aba; l: string; papeis: Papel[] }[] = [
   { id: 'montar', l: '🧭 Montar meta', papeis: [...GESTAO] },
@@ -32,6 +33,7 @@ const ABAS: { id: Aba; l: string; papeis: Papel[] }[] = [
   { id: 'gamificacao', l: '🏆 Ranking e pontos', papeis: [...GESTAO, 'lider', 'diretoria'] },
   { id: 'premiacoes', l: '🎁 Premiações', papeis: [...GESTAO, 'diretoria'] },
   { id: 'disciplina', l: '🕒 Disciplina e comprometimento', papeis: [...GESTAO, 'lider', 'diretoria'] },
+  { id: 'comunicacao', l: '📣 Comunicação e portal', papeis: [...GESTAO, 'lider', 'diretoria'] },
   { id: 'ia', l: '🤖 Performance IA', papeis: [...GESTAO, 'diretoria'] },
   { id: 'meu', l: '⭐ Minha performance', papeis: ['colaborador'] },
 ]
@@ -90,6 +92,7 @@ export default function PerformancePage() {
         <button className="btn bo" onClick={recarregar} title="Atualizar" style={{ background: 'transparent', borderColor: 'rgba(255,255,255,.4)', color: '#fff', padding: '8px 11px' }}><RefreshCw size={15} className={ocupado ? 'spin' : ''} /></button>
       </div>
       {abas.length > 1 && <Tabs tabs={abas} value={atual} onChange={setAba} />}
+      {atual === 'comunicacao' && <ComunicacaoTab key={unidade} {...ctx} />}
       {atual === 'montar' && <MontarTab key={unidade} {...ctx} />}
       {atual === 'dashboard' && <DashboardTab {...ctx} />}
       {atual === 'metas' && <MetasTab key={unidade} {...ctx} />}

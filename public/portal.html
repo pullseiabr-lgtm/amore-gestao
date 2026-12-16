@@ -1,0 +1,126 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<title>Meu portal — Amore Food</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#f7f2ee;font-family:system-ui,Segoe UI,Arial,sans-serif;color:#2b1d1d}
+  header{background:#6B1212;color:#fff;padding:18px 16px}
+  header h1{margin:0;font-size:20px} header p{margin:4px 0 0;font-size:13px;opacity:.85}
+  main{max-width:560px;margin:0 auto;padding:12px 12px 40px}
+  .card{background:#fff;border-radius:12px;padding:14px;margin-bottom:12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+  .card h2{margin:0 0 8px;font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:#6B1212}
+  .big{font-size:32px;font-weight:800;margin:2px 0} .sub{font-size:13px;color:#666}
+  .bar{height:12px;background:#eee;border-radius:8px;overflow:hidden;margin:10px 0 4px}.bar i{display:block;height:100%;background:#16a34a;border-radius:8px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .k{background:#faf6f3;border-radius:10px;padding:8px 10px}.k b{display:block;font-size:16px}.k span{font-size:11.5px;color:#777}
+  .d{display:flex;justify-content:space-between;gap:10px;padding:8px 0;border-top:1px solid #eee;font-size:14px}.d:first-of-type{border-top:0}
+  .d small{display:block;color:#888}.off{color:#2563eb}
+  .tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:12px}
+  .tabs button{flex:1;min-width:92px;padding:10px 6px;border:0;border-radius:10px;background:#fff;font-size:13px;font-weight:700;color:#6B1212}
+  .tabs button.on{background:#6B1212;color:#fff}
+  .it{padding:10px 0;border-top:1px solid #eee}.it:first-of-type{border-top:0}
+  .tag{display:inline-block;font-size:11px;font-weight:700;background:#f3e8e8;color:#6B1212;border-radius:6px;padding:1px 7px;margin-right:6px}
+  .tag.n{background:#fef3c7;color:#92400e}
+  .it p{margin:4px 0;font-size:14px;white-space:pre-wrap}.it small{color:#888}
+  .btn{padding:9px 12px;border:0;border-radius:9px;background:#6B1212;color:#fff;font-weight:700;font-size:13px;margin-top:6px}
+  .vazio{color:#999;font-size:13px;padding:6px 0}
+</style>
+</head>
+<body>
+<header><h1 id="t">Meu portal</h1><p id="s">Carregando…</p></header>
+<main>
+  <div class="tabs" id="tabs"></div>
+  <div id="m"></div>
+</main>
+<script>
+  // chave pública (anon): as funções só devolvem os dados do dono do link
+  var SB = 'https://xdwnsqkzgopymufsuccr.supabase.co', KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Inhkd25zcWt6Z29weW11ZnN1Y2NyIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzgxNjk5NjIsImV4cCI6MjA5Mzc0NTk2Mn0.WXT4cSJuTBMIYYinpfX76eTVPUeDT7qFtyLmhCh89zk'
+  var token = new URLSearchParams(location.search).get('t'), dados = null, aba = 'perf'
+  var DIAS = ['Dom','Seg','Ter','Qua','Qui','Sex','Sáb']
+  var NOME = { comunicado: 'Comunicado', food: 'Food', rnc: 'RNC', tarefa: 'Tarefa', operacao_padrao: 'Operação padrão', observacao: 'Observação' }
+  var el = function (id) { return document.getElementById(id) }
+  var br = function (d) { return d.slice(8, 10) + '/' + d.slice(5, 7) }
+  var money = function (v) { return 'R$ ' + Number(v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) }
+  var hm = function (min) { var s = min < 0 ? '-' : '', a = Math.abs(Math.round(min)); return s + Math.floor(a / 60) + 'h' + String(a % 60).padStart(2, '0') }
+  function novo(tag, cls, txt) { var e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e }
+  async function rpc(nome, corpo) {
+    var r = await fetch(SB + '/rest/v1/rpc/' + nome, { method: 'POST', headers: { apikey: KEY, Authorization: 'Bearer ' + KEY, 'Content-Type': 'application/json' }, body: JSON.stringify(corpo) })
+    if (!r.ok) throw new Error('erro'); return r.json()
+  }
+  function card(titulo) { var c = novo('div', 'card'); if (titulo) c.appendChild(novo('h2', '', titulo)); return c }
+  function kpi(v, r) { var k = novo('div', 'k'); k.appendChild(novo('b', '', v)); k.appendChild(novo('span', '', r)); return k }
+
+  function perf(m) {
+    var p = dados.perf, c = card('Seu desempenho hoje')
+    c.appendChild(novo('div', 'big', money(p.vendido_dia)))
+    if (p.meta_dia) {
+      var pct = Math.round(p.vendido_dia / p.meta_dia * 100)
+      c.appendChild(novo('div', 'sub', 'Meta diária: ' + money(p.meta_dia)))
+      var b = novo('div', 'bar'), i = novo('i'); i.style.width = Math.min(100, pct) + '%'; if (pct < 60) i.style.background = '#d97706'; b.appendChild(i); c.appendChild(b)
+      c.appendChild(novo('div', 'sub', pct + '% atingido' + (pct >= 100 ? ' — meta batida! 🎉' : ' · faltam ' + money(p.meta_dia - p.vendido_dia))))
+    } else c.appendChild(novo('div', 'sub', 'Ainda não há meta diária cadastrada para você.'))
+    var g = novo('div', 'grid')
+    g.appendChild(kpi(String(p.pedidos_dia || 0), 'vendas hoje')); g.appendChild(kpi(p.ticket_dia ? money(p.ticket_dia) : '—', 'ticket médio'))
+    g.appendChild(kpi(money(p.vendido_mes), 'vendido no mês')); g.appendChild(kpi(p.meta_mes ? Math.round(p.vendido_mes / p.meta_mes * 100) + '%' : '—', p.meta_mes ? 'da meta de ' + money(p.meta_mes) : 'meta mensal'))
+    c.appendChild(g); m.appendChild(c)
+    var c2 = card('Pontos e premiação')
+    var g2 = novo('div', 'grid'); g2.appendChild(kpi(String(p.pontos_confirmados), 'pontos confirmados no mês')); g2.appendChild(kpi(String(p.pontos_pendentes), 'aguardando validação')); c2.appendChild(g2)
+    c2.appendChild(novo('div', 'sub', 'A pontuação só conta depois que o gestor valida.')); m.appendChild(c2)
+  }
+  function jornada(m) {
+    var j = dados.jornada, c = card('Minha jornada')
+    var g = novo('div', 'grid'); g.appendChild(kpi(hm(j.trabalhado_min_mes), 'trabalhadas no mês')); g.appendChild(kpi(hm(j.extra_min_mes), 'horas extras no mês')); g.appendChild(kpi(hm(j.banco_min), 'saldo do banco de horas')); c.appendChild(g); m.appendChild(c)
+    var e = card('Minha escala')
+    if (!dados.escala.length) e.appendChild(novo('div', 'vazio', 'Nenhuma escala publicada para os próximos dias.'))
+    var nomes = { folga: 'Folga', ferias: 'Férias', afastamento: 'Afastamento', indisponivel: 'Indisponível' }
+    dados.escala.forEach(function (i) {
+      var d = novo('div', 'd'), esq = novo('b', '', DIAS[new Date(i.data + 'T12:00:00Z').getUTCDay()] + ' ' + br(i.data) + (i.data === dados.hoje ? ' · hoje' : ''))
+      var dir = novo('span', i.tipo === 'trabalho' ? '' : 'off', i.tipo === 'trabalho' ? i.inicio.slice(0, 5) + ' às ' + i.fim.slice(0, 5) : nomes[i.tipo] || i.tipo)
+      if (i.tipo === 'trabalho' && i.intervalo_min) dir.appendChild(novo('small', '', 'intervalo ' + i.intervalo_min + ' min' + (i.setor ? ' · ' + i.setor : '')))
+      d.appendChild(esq); d.appendChild(dir); e.appendChild(d)
+    })
+    m.appendChild(e)
+    m.appendChild(novo('div', 'sub', 'Para pedir troca de escala, fale com seu gerente.'))
+  }
+  async function agir(id, acao) { try { await rpc('portal_acao', { p_token: token, p_item: id, p_acao: acao }); await carregar() } catch (e) { alert('Não foi possível registrar. Tente de novo.') } }
+  function infos(m, tipos, titulo) {
+    var c = card(titulo), l = dados.itens.filter(function (i) { return tipos.indexOf(i.tipo) >= 0 })
+    if (!l.length) c.appendChild(novo('div', 'vazio', 'Nada por aqui.'))
+    l.forEach(function (i) {
+      var d = novo('div', 'it'), t = novo('div'); t.appendChild(novo('span', 'tag' + (i.lido ? '' : ' n'), i.lido ? NOME[i.tipo] : 'Novo · ' + NOME[i.tipo])); t.appendChild(novo('b', '', i.titulo)); d.appendChild(t)
+      if (i.texto) d.appendChild(novo('p', '', i.texto))
+      d.appendChild(novo('small', '', new Date(i.em).toLocaleString('pt-BR', { timeZone: 'America/Recife', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) + (i.por ? ' · por ' + i.por : '') + (i.prazo ? ' · prazo ' + br(i.prazo) : '') + ' · ' + i.status))
+      if (!i.lido) { var b = novo('button', 'btn', 'Marquei como lido'); b.onclick = function () { b.disabled = true; agir(i.id, 'lido') }; d.appendChild(b) }
+      if (i.tipo === 'tarefa' && i.status === 'aberto' && !i.coletivo) { var b2 = novo('button', 'btn', 'Concluir tarefa'); b2.style.marginLeft = '6px'; b2.onclick = function () { b2.disabled = true; agir(i.id, 'concluir') }; d.appendChild(b2) }
+      c.appendChild(d)
+    })
+    m.appendChild(c)
+  }
+  function desenhar() {
+    var naoLidos = dados.itens.filter(function (i) { return !i.lido }).length
+    var defs = [['perf', 'Performance'], ['jor', 'Minha jornada'], ['tar', 'Tarefas'], ['com', 'Comunicados' + (naoLidos ? ' (' + naoLidos + ')' : '')]]
+    var tabs = el('tabs'); tabs.textContent = ''
+    defs.forEach(function (d) { var b = novo('button', aba === d[0] ? 'on' : '', d[1]); b.onclick = function () { aba = d[0]; desenhar() }; tabs.appendChild(b) })
+    var m = el('m'); m.textContent = ''
+    if (aba === 'perf') perf(m); else if (aba === 'jor') jornada(m)
+    else if (aba === 'tar') { infos(m, ['tarefa'], 'Minhas tarefas'); infos(m, ['operacao_padrao'], 'Operação padrão') }
+    else { infos(m, ['comunicado', 'food'], 'Comunicados e Food'); infos(m, ['rnc'], 'RNC'); infos(m, ['observacao'], 'Observações da liderança') }
+  }
+  async function carregar() {
+    try {
+      dados = token ? await rpc('portal_publico', { p_token: token }) : null
+      if (!dados) { el('s').textContent = 'Link inválido ou acesso bloqueado. Fale com seu gerente.'; el('tabs').textContent = ''; el('m').textContent = ''; return }
+      el('t').textContent = 'Olá, ' + dados.nome + '!'
+      el('s').textContent = dados.unidade + (dados.setor ? ' · ' + dados.setor : '') + (dados.cargo ? ' · ' + dados.cargo : '')
+      desenhar()
+    } catch (e) { el('s').textContent = 'Não foi possível carregar. Tente de novo em instantes.' }
+  }
+  carregar()
+</script>
+</body>
+</html>
