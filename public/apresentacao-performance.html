@@ -39,7 +39,7 @@
 </head>
 <body>
 <div id="prev" class="prev" style="display:none">PRÉVIA · AGUARDANDO APROVAÇÃO DO ESDRAS — esta é a apresentação que a colaboradora receberá</div>
-<div class="capa"><img id="logo" class="logo" src="poke-video/fotos/flow-logo.png" alt="Flow" style="display:none"><small>Amore Performance</small><h1 id="t">Sua apresentação</h1><p id="s">Carregando…</p></div>
+<div class="capa"><img id="logo" class="logo" src="poke-video/fotos/flow-logo.png" alt="Flow" style="display:none"><small id="marca">Amore Performance</small><h1 id="t">Sua apresentação</h1><p id="s">Carregando…</p></div>
 <main id="m"></main>
 <script>
   // chave pública (anon): a função só devolve os dados do dono do link e a regra da unidade
@@ -57,6 +57,7 @@
   function montar(d) {
     var flow = /^flow/i.test(d.unidade); document.body.className = flow ? 'flow' : ''; el('logo').style.display = flow ? 'block' : 'none'
     if (qs.get('prev')) el('prev').style.display = 'block'
+    var marca = (flow ? 'Flow' : /paiva/i.test(d.unidade) ? 'Amore Paiva' : 'Amore') + ' Performance'; el('marca').textContent = marca; document.title = marca + ' — Sua apresentação'
     el('t').textContent = 'Olá, ' + d.nome + '!'
     el('s').textContent = d.unidade + (d.setor ? ' · ' + d.setor : '') + ' — veja como vamos acompanhar e reconhecer o seu resultado'
 

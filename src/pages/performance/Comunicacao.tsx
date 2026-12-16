@@ -94,7 +94,7 @@ export default function ComunicacaoTab({ j, p, unidade, hoje, acao, editor }: PC
       if (!t.length) return null
       return `Olá, ${nome}! Você tem ${t.length} tarefa(s) pendente(s):\n${t.slice(0, 5).map(x => `• ${x.titulo}${x.prazo ? ` (até ${dmy(x.prazo)})` : ''}`).join('\n')}\n\nVeja e conclua no portal:\n${link}`
     }
-    if (tipoMsg === 'apresentacao') return `Olá, ${nome}! Preparamos uma apresentação do Amore Performance só para você: sua meta, como funcionam os 100 pontos do dia e a premiação da equipe, com um simulador para você entender sua parte.\n\nVeja aqui:\n${location.origin}/apresentacao-performance.html?t=${a.portal_token}`
+    if (tipoMsg === 'apresentacao') return `Olá, ${nome}! Preparamos uma apresentação do ${/flow/i.test(String(c.unidade || '')) ? 'Flow' : 'Amore'} Performance só para você: sua meta, como funcionam os 100 pontos do dia e a premiação da equipe, com um simulador para você entender sua parte.\n\nVeja aqui:\n${location.origin}/apresentacao-performance.html?t=${a.portal_token}`
     const it = itens.find(x => x.id === itemMsg); if (!it || !destinatarios(it).includes(cid)) return null
     return `Olá, ${nome}! Novo ${NOME_TIPO[it.tipo]?.toLowerCase() || 'registro'}: *${it.titulo}*.\n\nLeia no seu portal:\n${link}`
   }
