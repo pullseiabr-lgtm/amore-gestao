@@ -118,6 +118,7 @@ const COMPRAS_SUBMENU: NavItem[] = [
   { id: 'req-automaticas',        label: 'Req. Automáticas',    icon: <Zap size={16} /> },
   { id: 'estoque',                label: 'Estoque',             icon: <Package size={16} /> },
   { id: 'transferencias',         label: '🔄 Transferências',   icon: <ArrowLeftRight size={16} />, perm: 'estoque' },
+  { id: 'estoque-cruzamento',     label: '🧮 Estoque × Vendas', icon: <span style={{ fontSize: 13, lineHeight: 1 }}>🧮</span>, perm: 'estoque' },
   { id: 'fornecedores',           label: 'Fornecedores',        icon: <Building2 size={16} /> },
   { id: 'compras-agente',         label: '🤖 Agente de Compras', icon: <Bot size={16} /> },
 ]
@@ -178,7 +179,7 @@ export default function Sidebar({ activePage, onNav, mobileOpen, onOverlayClick 
   const isProdutosGroup = (p: string) => p === 'produtos' || p === 'produtos-categorias'
 
   // Abre o dropdown automaticamente se a página ativa for do grupo Compras
-  const isComprasGroup = (p: string) => p === 'pipeline-suprimentos' || p === 'dashboard-suprimentos' || p === 'lista-padrao' || p === 'compras' || p === 'requisicoes' || p === 'requisicoes-status' || p === 'cotacao' || p === 'pedidos' || p === 'ciclo-compras' || p === 'relatorio-diario' || p === 'requisicao-inteligente' || p === 'req-checklist' || p === 'analise-semanal' || p === 'inteligencia-compras' || p === 'entregas' || p === 'req-automaticas' || p === 'estoque' || p === 'transferencias' || p === 'fornecedores' || p === 'compras-agente'
+  const isComprasGroup = (p: string) => p === 'pipeline-suprimentos' || p === 'dashboard-suprimentos' || p === 'lista-padrao' || p === 'compras' || p === 'requisicoes' || p === 'requisicoes-status' || p === 'cotacao' || p === 'pedidos' || p === 'ciclo-compras' || p === 'relatorio-diario' || p === 'requisicao-inteligente' || p === 'req-checklist' || p === 'analise-semanal' || p === 'inteligencia-compras' || p === 'entregas' || p === 'req-automaticas' || p === 'estoque' || p === 'estoque-cruzamento' || p === 'transferencias' || p === 'fornecedores' || p === 'compras-agente'
   const isRelatoriosGroup = (p: string) => p === 'relatorio-cvl' || p === 'ruptura' || p === 'market'
 
   const [busca, setBusca] = useState('')

@@ -661,6 +661,10 @@ export type PerdaTipo = 'perda' | 'desperdicio' | 'vencimento' | 'dano'
 
 export interface EstoqueProduto {
   id: string
+  codigo?: string | null
+  unidade_base?: string | null
+  categoria_padrao?: string | null
+  precisa_revisao?: boolean
   loja: string
   nome: string
   gramatura: string

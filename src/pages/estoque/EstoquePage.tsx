@@ -86,9 +86,10 @@ function TabLista({ loja }: { loja: string }) {
   const buscaDebounced = useDebounce(busca, 280)
   const [ordenar, setOrdenar] = useState('Nome (A-Z)')
   const [categoria, setCategoria] = useState('')
+  const [soRevisar, setSoRevisar] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [editProduto, setEditProduto] = useState<EstoqueProduto | null>(null)
-  const [form, setForm] = useState({ nome: '', gramatura: 'Unidade(s)', categoria: 'Geral', nivel_minimo: '', nivel_ideal: '', preco_unitario: '' })
+  const [form, setForm] = useState({ nome: '', gramatura: 'Unidade(s)', categoria: 'Geral', nivel_minimo: '', nivel_ideal: '', preco_unitario: '', unidade_base: '' })
   const [saving, setSaving] = useState(false)
 
   // ── Edição em massa
@@ -148,8 +149,10 @@ function TabLista({ loja }: { loja: string }) {
   const filtrados = produtos
     .filter(p => p.nome.toLowerCase().includes(buscaDebounced.toLowerCase()))
     .filter(p => !categoria || p.categoria === categoria)
+    .filter(p => !soRevisar || p.precisa_revisao)
     .sort((a, b) => ordenar === 'Nome (Z-A)' ? b.nome.localeCompare(a.nome) : a.nome.localeCompare(b.nome))
 
+  const nRevisar = produtos.filter(p => p.precisa_revisao).length
   const criticos = produtos.filter(p => nivelStatus(p) === 'Crítico').length
   const repor = produtos.filter(p => nivelStatus(p) === 'Repor').length
   const valorTotal = produtos.reduce((s, p) => s + p.nivel_atual * p.preco_unitario, 0)
@@ -210,13 +213,13 @@ function TabLista({ loja }: { loja: string }) {
 
   const openNovo = () => {
     setEditProduto(null)
-    setForm({ nome: '', gramatura: 'Unidade(s)', categoria: 'Geral', nivel_minimo: '', nivel_ideal: '', preco_unitario: '' })
+    setForm({ nome: '', gramatura: 'Unidade(s)', categoria: 'Geral', nivel_minimo: '', nivel_ideal: '', preco_unitario: '', unidade_base: '' })
     setShowModal(true)
   }
 
   const openEdit = (p: EstoqueProduto) => {
     setEditProduto(p)
-    setForm({ nome: p.nome, gramatura: p.gramatura, categoria: p.categoria, nivel_minimo: String(p.nivel_minimo), nivel_ideal: String(p.nivel_ideal), preco_unitario: String(p.preco_unitario) })
+    setForm({ nome: p.nome, gramatura: p.gramatura, categoria: p.categoria, nivel_minimo: String(p.nivel_minimo), nivel_ideal: String(p.nivel_ideal), preco_unitario: String(p.preco_unitario), unidade_base: p.unidade_base || '' })
     setShowModal(true)
   }
 
@@ -238,6 +241,7 @@ function TabLista({ loja }: { loja: string }) {
         numero_lote: null,
         dias_alerta: 30,
         registrar_perdas: false,
+        ...(form.unidade_base ? { unidade_base: form.unidade_base } : {}),
       }
       if (editProduto) {
         const campos: (keyof typeof payload)[] = ['nome', 'gramatura', 'categoria', 'nivel_minimo', 'nivel_ideal', 'preco_unitario']
@@ -346,7 +350,8 @@ function TabLista({ loja }: { loja: string }) {
             <option value="">Todas as categorias</option>
             {catList.map(c => <option key={c}>{c}</option>)}
           </select>
-          {(busca || categoria) && <button className="btn bo bsm" onClick={() => { setBusca(''); setCategoria('') }}>Limpar filtros</button>}
+          <button className={'btn bsm ' + (soRevisar ? 'bp' : 'bo')} title="Itens sem unidade padrão (kg, g, l, ml, un) ou com categoria genérica" onClick={() => setSoRevisar(v => !v)}>Cadastro a revisar ({nRevisar})</button>
+          {(busca || categoria || soRevisar) && <button className="btn bo bsm" onClick={() => { setBusca(''); setCategoria(''); setSoRevisar(false) }}>Limpar filtros</button>}
           <button className="btn bo bsm" onClick={abrirLogs} title="Registro de alterações e exclusões" style={{ marginLeft: 'auto' }}><History size={12} style={{ marginRight: 4 }} />Registro</button>
         </div>
 
@@ -380,9 +385,9 @@ function TabLista({ loja }: { loja: string }) {
                       <td>
                         <strong>{p.nome}</strong>
                         {modified && <span style={{ fontSize: 9, background: 'var(--bordo)', color: '#fff', borderRadius: 4, padding: '1px 5px', marginLeft: 6, fontWeight: 700 }}>editado</span>}
-                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>{p.categoria}</div>
+                        <div style={{ fontSize: 10, color: 'var(--muted)' }}>{p.categoria}{p.codigo ? ' · ' + p.codigo : ''}{p.precisa_revisao ? ' · ⚠ revisar' : ''}</div>
                       </td>
-                      <td style={{ color: 'var(--blue)', fontWeight: 500 }}>{p.gramatura}</td>
+                      <td style={{ color: 'var(--blue)', fontWeight: 500 }}>{p.gramatura}{p.unidade_base ? <span style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 4 }}>({p.unidade_base})</span> : null}</td>
                       <td>{p.loja}</td>
                       <td>
                         {editMode && row ? (
@@ -451,6 +456,12 @@ function TabLista({ loja }: { loja: string }) {
                     <option value="__nova__">➕ Nova categoria…</option>
                   </select>
                 </div>
+              </div>
+              <div className="fg"><label className="fl">Unidade padrão (base das fichas técnicas)</label>
+                <select className="sel" value={form.unidade_base} onChange={e => setForm(f => ({ ...f, unidade_base: e.target.value }))}>
+                  <option value="">Automática pela gramatura</option><option value="kg">kg</option><option value="g">g</option><option value="l">litro (l)</option><option value="ml">ml</option><option value="un">unidade (un)</option>
+                </select>
+                {editProduto?.codigo && <div style={{ fontSize: 11, color: 'var(--muted)', marginTop: 3 }}>Código do ingrediente: {editProduto.codigo}</div>}
               </div>
               <div className="g3">
                 <div className="fg"><label className="fl">Estoque Mínimo</label><input type="number" className="inp" value={form.nivel_minimo} onChange={e => setForm(f => ({ ...f, nivel_minimo: e.target.value }))} /></div>
