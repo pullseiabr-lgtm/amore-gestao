@@ -33,6 +33,7 @@ import PedidosPage from './pages/pedidos/PedidosPage'
 import RelatorioDiarioPage from './pages/relatorio-diario/RelatorioDiarioPage'
 import CicloComprasPage from './pages/ciclo-compras/CicloComprasPage'
 import CruzamentoPage from './pages/estoque-cruzamento/CruzamentoPage'
+import ProteinasPage from './pages/recebimento-proteinas/ProteinasPage'
 import ReqChecklistPage from './pages/req-checklist/ReqChecklistPage'
 import RequisicaoInteligentePage from './pages/requisicao-inteligente/RequisicaoInteligentePage'
 import AnaliseSemanalPage from './pages/analise-semanal/AnaliseSemanalPage'
@@ -100,6 +101,7 @@ export type PageId =
   | 'relatorio-diario'
   | 'ciclo-compras'
   | 'estoque-cruzamento'
+  | 'recebimento-proteinas'
   | 'requisicao-inteligente'
   | 'req-checklist'
   | 'analise-semanal'
@@ -181,6 +183,7 @@ const PAGE_TITLES: Record<PageId, string> = {
   'relatorio-diario': 'Relatório Diário',
   'ciclo-compras': 'Ciclo de Compras & Recebimento',
   'estoque-cruzamento': 'Estoque × Vendas (cruzamento)',
+  'recebimento-proteinas': 'Recebimento de Proteínas',
   'requisicao-inteligente': 'Requisição Inteligente',
   'req-checklist': 'Requisição Inteligente + Checklist',
   'analise-semanal': 'Análise Semanal de Compra',
@@ -289,6 +292,7 @@ function PageContent({ page }: { page: PageId }) {
     case 'relatorio-diario': return <RelatorioDiarioPage />
     case 'ciclo-compras': return <CicloComprasPage />
     case 'estoque-cruzamento': return <CruzamentoPage />
+    case 'recebimento-proteinas': return <ProteinasPage />
     case 'requisicao-inteligente': return <RequisicaoInteligentePage />
     case 'req-checklist': return <ReqChecklistPage />
     case 'analise-semanal': return <AnaliseSemanalPage />
@@ -375,7 +379,7 @@ function setUrlPage(p: PageId) {
 // Usado pela TRAVA DE ACESSO: sem a permissão, a rota não abre — nem por ?page= direto.
 const PAGE_PERM: Partial<Record<PageId, string>> = {
   'requisicao-nova': 'requisicoes', 'requisicoes-status': 'requisicoes', 'gestao-lista': 'requisicoes', 'cotacao': 'requisicoes',
-  'pedidos': 'requisicoes', 'ciclo-compras': 'requisicoes', 'estoque-cruzamento': 'estoque', 'relatorio-diario': 'requisicoes',
+  'pedidos': 'requisicoes', 'ciclo-compras': 'requisicoes', 'estoque-cruzamento': 'estoque', 'recebimento-proteinas': 'recebimento', 'relatorio-diario': 'requisicoes',
   'requisicao-inteligente': 'requisicoes', 'req-checklist': 'requisicoes', 'analise-semanal': 'requisicoes', 'inteligencia-compras': 'requisicoes',
   'pipeline-suprimentos': 'requisicoes', 'dashboard-suprimentos': 'requisicoes',
   'boletos': 'financeiro', 'pesquisa-aura': 'campanhas', 'produtos-categorias': 'produtos',

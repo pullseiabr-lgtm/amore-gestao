@@ -5,6 +5,7 @@ import { useTheme } from '../../contexts/ThemeContext'
 import { useLoja } from '../../contexts/LojaContext'
 import { useToast } from '../../hooks/useToast'
 import { fetchVendas, insertVenda } from '../../lib/db'
+import { motivoBloqueioVenda } from '../../lib/vendaEstoque'
 import type { Venda, VendaItem } from '../../lib/db'
 import Modal from '../../components/ui/Modal'
 
@@ -201,6 +202,7 @@ export default function VendasPage() {
   const save = async () => {
     if (!form.loja || !form.colaborador) { toast('Preencha loja e colaborador.', 'error'); return }
     if (itens.length === 0) { toast('Adicione pelo menos um item.', 'error'); return }
+    if (!isDemoMode) { const bloqueio = await motivoBloqueioVenda(form.loja, itens.map(i => ({ nome: i.nome, qtd: i.qtd }))); if (bloqueio) { window.alert(bloqueio); return } }
     setSaving(true)
     try {
       let venda: Venda

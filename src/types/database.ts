@@ -724,6 +724,9 @@ export interface EstoqueMovimentacao {
   created_at: string
   recebimento_id?: string | null
   nota_fiscal?: string | null
+  finalidade?: string | null
+  area?: string | null
+  evidencia_url?: string | null
 }
 
 export interface EstoqueContagem {

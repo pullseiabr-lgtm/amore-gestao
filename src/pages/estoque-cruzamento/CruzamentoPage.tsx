@@ -21,7 +21,7 @@ export default function CruzamentoPage() {
   const { loja: lojaCtx } = useLoja()
   const { user } = useAuth()
   const { toast } = useToast()
-  const [aba, setAba] = useState<'cruz' | 'fichas'>('cruz')
+  const [aba, setAba] = useState<'cruz' | 'fichas' | 'nec' | 'emb'>('cruz')
   const [loja, setLoja] = useState(LOJAS.includes(lojaCtx) ? lojaCtx : 'Flow CD')
   const [data, setData] = useState(hojeRecife())
   const [cruz, setCruz] = useState<Cruz | null>(null)
@@ -46,14 +46,19 @@ export default function CruzamentoPage() {
       {aba === 'cruz' && <input type="date" className="inp" style={{ width: 160 }} value={data} onChange={e => setData(e.target.value)} />}
       <button className={'btn bsm ' + (aba === 'cruz' ? 'bp' : 'bo')} onClick={() => setAba('cruz')}>Cruzamento do dia</button>
       <button className={'btn bsm ' + (aba === 'fichas' ? 'bp' : 'bo')} onClick={() => setAba('fichas')}>Fichas técnicas</button>
+      <button className={'btn bsm ' + (aba === 'nec' ? 'bp' : 'bo')} onClick={() => setAba('nec')}>Necessidade e produção</button>
+      <button className={'btn bsm ' + (aba === 'emb' ? 'bp' : 'bo')} onClick={() => setAba('emb')}>Embalagens (de/para)</button>
     </div>
   )
 
+  if (aba === 'emb') return <div>{topo}<Embalagens loja={loja} usuario={user?.name || ''} /></div>
+  if (aba === 'nec') return <div>{topo}<AlertasEstoque loja={loja} /><Necessidade loja={loja} /></div>
   if (aba === 'fichas') return <div>{topo}<Fichas loja={loja} usuario={user?.name || ''} /></div>
 
   return (
     <div>
       {topo}
+      <AlertasEstoque loja={loja} />
       <div className="kpi-grid" style={{ marginBottom: 12 }}>
         <div className="kpi"><div className="kpi-lbl">Vendido no dia (Takeat)</div><div className="kpi-val">{brl(cruz?.vendas.faturamento)}</div><div className="kpi-sub">{cruz?.vendas.itens ?? 0} itens · {cruz?.vendas.cancelados ?? 0} cancelados</div></div>
         <div className="kpi"><div className="kpi-lbl">Última coleta do agente</div><div className="kpi-val" style={{ fontSize: 16 }}>{cruz?.vendas.ultima_coleta ? new Date(cruz.vendas.ultima_coleta).toLocaleString('pt-BR') : 'Sem coleta no dia'}</div><div className="kpi-sub">vendas chegam pelo agente do Takeat</div></div>
@@ -95,6 +100,8 @@ export default function CruzamentoPage() {
           </div>
         )}
       </div>
+      <FechamentoDia loja={loja} data={data} resumo={{ div: totalDiv, semFicha: cruz?.sem_ficha.length || 0 }} />
+      <SaidasPendentes loja={loja} />
       <VendasDia loja={loja} data={data} onMudou={carregar} />
       <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 8 }}>
         O consumo teórico é calculado na hora a partir das vendas do dia e das fichas técnicas, então cancelamentos e reenvios do agente corrigem o resultado sozinhos, sem baixa duplicada. Ele não altera o saldo cadastrado: é o "esperado" para comparar com a contagem física.
@@ -287,6 +294,178 @@ function VendasDia({ loja, data, onMudou }: { loja: string; data: string; onMudo
           </div>
         </div>
       )}
+    </div>
+  )
+}
+
+// ═════════ Fechamento diário (obrigatório para o gerente) ═════════
+function FechamentoDia({ loja, data, resumo }: { loja: string; data: string; resumo: { div: number; semFicha: number } }) {
+  const { toast } = useToast()
+  const [fech, setFech] = useState<any | null>(null)
+  const [pend, setPend] = useState<string[]>([])
+  const [aberto, setAberto] = useState(false)
+  const [just, setJust] = useState('')
+  const [busy, setBusy] = useState(false)
+  const carregar = useCallback(async () => {
+    const { data: f } = await sb.from('estoque_fechamentos').select('id,data,divergencia_valor,perdas_valor,vendas_faturamento,sem_ficha,saidas_pendentes,justificativa,fechado_por,fechado_em').eq('loja', loja).eq('data', data).maybeSingle()
+    setFech(f || null)
+    const { data: p } = await sb.rpc('estoque_fechamentos_pendentes', { p_loja: loja })
+    setPend(Array.isArray(p) ? p : [])
+  }, [loja, data])
+  useEffect(() => { carregar() }, [carregar])
+  const fechar = async () => {
+    setBusy(true)
+    const { error } = await sb.rpc('estoque_fechar_dia', { p_loja: loja, p_data: data, p_justificativa: just })
+    setBusy(false)
+    if (error) return toast(error.message, 'error')
+    toast('Dia fechado. A fotografia do estoque foi gravada e não pode mais ser alterada.'); setAberto(false); setJust(''); carregar()
+  }
+  return (
+    <div style={{ marginTop: 12, background: 'var(--surface, #fff)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 15px' }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 13 }}>Fechamento do dia {dmy(data)}</b>
+        {fech ? <span style={{ fontSize: 12.5, color: '#15803d' }}>✓ Fechado por {fech.fechado_por} em {new Date(fech.fechado_em).toLocaleString('pt-BR')} · divergência {brl(fech.divergencia_valor)} · perdas {brl(fech.perdas_valor)}{fech.justificativa ? ' · justificativa: ' + fech.justificativa : ''}</span>
+          : <button className="btn bp bsm" style={{ marginLeft: 'auto' }} onClick={() => setAberto(true)}>Fechar o dia</button>}
+      </div>
+      {!!pend.length && <div style={{ marginTop: 8, fontSize: 12.5, color: '#b91c1c' }}>⚠ Fechamento pendente nos dias: {pend.map(dmy).join(', ')}. Troque a data acima para fechar cada um.</div>}
+      {aberto && (
+        <div className="ov open" onClick={() => setAberto(false)}>
+          <div className="modal" style={{ maxWidth: 480 }} onClick={e => e.stopPropagation()}>
+            <div className="mhd"><span className="mtt">Fechar o dia {dmy(data)} — {loja}</span><button className="mx" onClick={() => setAberto(false)}>✕</button></div>
+            <div className="mbd">
+              <div style={{ fontSize: 13, marginBottom: 8 }}>Divergência apurada: <b>{brl(resumo.div)}</b> · Produtos vendidos sem ficha: <b>{resumo.semFicha}</b></div>
+              <div className="fg"><label className="fl">Justificativa {Math.abs(resumo.div) >= 50 || resumo.semFicha > 0 ? <span className="rq">* obrigatória (há pendências)</span> : '(opcional)'}</label>
+                <textarea className="inp" rows={3} value={just} onChange={e => setJust(e.target.value)} placeholder="Explique as diferenças, perdas e pendências do dia" /></div>
+              <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>O fechamento grava uma fotografia do saldo e das movimentações do dia. Depois de fechado, não pode ser alterado nem apagado; correções são feitas por estorno ou ajuste autorizado.</div>
+            </div>
+            <div className="mft"><button className="btn bo" onClick={() => setAberto(false)}>Cancelar</button><button className="btn bp" disabled={busy} onClick={fechar}>{busy ? 'Fechando…' : 'Confirmar fechamento'}</button></div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ═════════ Saídas aguardando aprovação (desvio/ajuste e desperdício alto) ═════════
+function SaidasPendentes({ loja }: { loja: string }) {
+  const { toast } = useToast()
+  const [lista, setLista] = useState<any[]>([])
+  const carregar = useCallback(async () => {
+    const { data } = await sb.from('estoque_movimentacoes').select('id,produto_nome,quantidade,unidade,motivo,finalidade,area,valor_saida,evidencia_url,created_by,created_at').eq('loja', loja).eq('requer_aprovacao', true).eq('aprovacao_status', 'pendente').order('created_at', { ascending: false }).limit(50)
+    setLista(data || [])
+  }, [loja])
+  useEffect(() => { carregar() }, [carregar])
+  const decidir = async (id: string, aprovar: boolean) => {
+    const obs = aprovar ? '' : (window.prompt('Motivo da rejeição:') || '')
+    if (!aprovar && !obs.trim()) return
+    const { error } = await sb.rpc('estoque_saida_decidir', { p_mov: id, p_aprovar: aprovar, p_obs: obs })
+    if (error) return toast(error.message, 'error')
+    toast(aprovar ? 'Saída aprovada.' : 'Saída rejeitada e registrada como desvio.'); carregar()
+  }
+  if (!lista.length) return null
+  return (
+    <div style={{ marginTop: 12, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: '10px 15px' }}>
+      <b style={{ fontSize: 13 }}>Saídas aguardando aprovação do gestor ({lista.length})</b>
+      {lista.map(m => (
+        <div key={m.id} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', borderTop: '1px solid #fde68a', marginTop: 6, paddingTop: 6, fontSize: 12.5 }}>
+          <span style={{ flex: 1, minWidth: 220 }}><b>{m.produto_nome}</b> · {q3(m.quantidade)} {m.unidade} · {brl(m.valor_saida)} · {m.finalidade} · {m.area}<br /><span style={{ color: 'var(--muted)' }}>{m.motivo} — {m.created_by}, {new Date(m.created_at).toLocaleString('pt-BR')}</span></span>
+          {m.evidencia_url && <a href={m.evidencia_url} target="_blank" rel="noreferrer" style={{ fontSize: 12 }}>ver evidência</a>}
+          <button className="btn bp bsm" onClick={() => decidir(m.id, true)}>Aprovar</button>
+          <button className="btn bo bsm" onClick={() => decidir(m.id, false)}>Rejeitar</button>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+// ═════════ Alertas e resumo do estoque ═════════
+function AlertasEstoque({ loja }: { loja: string }) {
+  const [r, setR] = useState<{ resumo: string; alertas: { nivel: string; tipo: string; texto: string }[] } | null>(null)
+  useEffect(() => { sb.rpc('estoque_alertas', { p_loja: loja }).then(({ data }: any) => setR(data || null)) }, [loja])
+  if (!r) return null
+  const cor = (n: string) => (n === 'alto' ? '#b91c1c' : '#b45309')
+  return (
+    <div style={{ marginBottom: 12, background: 'var(--surface, #fff)', border: '1px solid var(--border)', borderRadius: 12, padding: '10px 15px' }}>
+      <b style={{ fontSize: 13 }}>{r.resumo}</b>
+      {r.alertas.map((a, i) => <div key={i} style={{ fontSize: 12.5, marginTop: 4, color: cor(a.nivel) }}>{a.nivel === 'alto' ? '● ' : '○ '}{a.texto}</div>)}
+    </div>
+  )
+}
+
+// ═════════ Necessidade de compra e produção pela venda real ═════════
+function Necessidade({ loja }: { loja: string }) {
+  const [dias, setDias] = useState(7)
+  const [r, setR] = useState<any | null>(null)
+  const [busy, setBusy] = useState(false)
+  useEffect(() => { setBusy(true); sb.rpc('estoque_necessidade', { p_loja: loja, p_dias: dias }).then(({ data }: any) => { setR(data || null); setBusy(false) }) }, [loja, dias])
+  const ins: any[] = r?.insumos || []; const prep: any[] = r?.preparos || []
+  const totalCompra = ins.reduce((s, i) => s + (i.valor_compra || 0), 0)
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginBottom: 10, flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 13 }}>Cobrir os próximos</b>
+        <select className="flt" value={dias} onChange={e => setDias(Number(e.target.value))}>{[3, 5, 7, 10, 15].map(d => <option key={d} value={d}>{d} dias</option>)}</select>
+        <span style={{ fontSize: 12, color: 'var(--muted)' }}>Base: média de vendas dos últimos 7 dias (ou 15/30 se não houver) × fichas técnicas. Estimativa de compra: {brl(totalCompra)}</span>
+      </div>
+      {busy && <div style={{ fontSize: 12 }}>Calculando…</div>}
+      {!busy && !ins.length && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Sem vendas dos últimos 30 dias com ficha técnica nesta loja. Quando o agente do Takeat gravar vendas, a necessidade aparece aqui.</div>}
+      {!!ins.length && (
+        <div className="tw"><table className="tbl">
+          <thead><tr><th>Insumo</th><th>Saldo</th><th>Consumo/dia</th><th>Média 7d</th><th>Média 15d</th><th>Média 30d</th><th>Cobertura</th><th>Comprar</th><th>R$</th></tr></thead>
+          <tbody>{ins.map(i => (
+            <tr key={i.id}>
+              <td><strong>{i.nome}</strong></td><td>{q3(i.saldo)} {i.unidade}</td><td>{q3(i.consumo_dia)}</td><td>{q3(i.media7)}</td><td>{q3(i.media15)}</td><td>{q3(i.media30)}</td>
+              <td style={{ color: i.cobertura_dias != null && i.cobertura_dias < 2 ? '#b91c1c' : undefined }}>{i.cobertura_dias != null ? i.cobertura_dias + ' d' : '—'}</td>
+              <td><b>{i.comprar > 0 ? q3(i.comprar) + ' ' + i.unidade : '—'}</b></td><td>{i.valor_compra ? brl(i.valor_compra) : '—'}</td>
+            </tr>))}</tbody>
+        </table></div>
+      )}
+      {!!prep.length && (
+        <div style={{ marginTop: 14 }}>
+          <b style={{ fontSize: 13 }}>O que produzir (preparos)</b>
+          <div className="tw"><table className="tbl"><thead><tr><th>Preparo</th><th>Por dia</th><th>Para {dias} dias</th></tr></thead>
+            <tbody>{prep.map((p: any) => <tr key={p.nome}><td><strong>{p.nome}</strong></td><td>{q3(p.por_dia_g / 1000)} kg</td><td>{q3(p.producao_alvo_g / 1000)} kg</td></tr>)}</tbody></table></div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ═════════ De/para de embalagem (Recebimento → insumo das fichas) ═════════
+function Embalagens({ loja, usuario }: { loja: string; usuario: string }) {
+  const { toast } = useToast()
+  const [prods, setProds] = useState<{ id: string; nome: string; unidade_base: string | null; gramatura: string | null }[]>([])
+  const [lista, setLista] = useState<any[]>([])
+  const [pk, setPk] = useState(''); const [ins, setIns] = useState(''); const [fator, setFator] = useState('')
+  const carregar = useCallback(async () => {
+    const { data: p } = await sb.from('estoque_produtos').select('id,nome,unidade_base,gramatura').eq('loja', loja).eq('ativo', true).order('nome').limit(2000)
+    setProds(p || [])
+    const { data: l } = await sb.from('estoque_embalagens').select('id,produto_id,insumo_id,fator').eq('loja', loja)
+    setLista(l || [])
+  }, [loja])
+  useEffect(() => { carregar() }, [carregar])
+  const nome = (id: string) => prods.find(p => p.id === id)?.nome || '—'
+  const base = (id: string) => prods.find(p => p.id === id)?.unidade_base || ''
+  const insumos = prods.filter(p => p.unidade_base === 'kg' || p.unidade_base === 'l' || p.unidade_base === 'un')
+  const salvar = async () => {
+    if (!pk || !ins || !(Number(fator) > 0)) return toast('Escolha a embalagem, o insumo e informe quanto vem em cada embalagem.', 'error')
+    const { error } = await sb.from('estoque_embalagens').insert({ loja, produto_id: pk, insumo_id: ins, fator: Number(fator), criado_por: usuario })
+    if (error) return toast(error.message.includes('duplicate') ? 'Essa embalagem já tem conversão.' : error.message, 'error')
+    toast('Conversão salva.'); setPk(''); setIns(''); setFator(''); carregar()
+  }
+  const remover = async (id: string) => { await sb.from('estoque_embalagens').delete().eq('id', id); carregar() }
+  return (
+    <div>
+      <div style={{ fontSize: 12.5, color: 'var(--muted)', marginBottom: 10 }}>Quando o Recebimento der entrada numa embalagem (pacote, caixa, fardo), o saldo vai para o insumo em kg, litro ou unidade usado nas fichas técnicas, com o custo por unidade-base. A embalagem não guarda saldo.</div>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'end', marginBottom: 12 }}>
+        <div className="fg" style={{ minWidth: 240 }}><label className="fl">Embalagem comprada</label><select className="sel" value={pk} onChange={e => setPk(e.target.value)}><option value="">Selecione…</option>{prods.filter(p => !lista.some(l => l.produto_id === p.id)).map(p => <option key={p.id} value={p.id}>{p.nome}{p.gramatura ? ' · ' + p.gramatura : ''}</option>)}</select></div>
+        <div className="fg" style={{ minWidth: 240 }}><label className="fl">Vira o insumo</label><select className="sel" value={ins} onChange={e => setIns(e.target.value)}><option value="">Selecione…</option>{insumos.filter(p => p.id !== pk).map(p => <option key={p.id} value={p.id}>{p.nome} ({p.unidade_base})</option>)}</select></div>
+        <div className="fg" style={{ width: 170 }}><label className="fl">1 embalagem = quanto {ins ? '(' + base(ins) + ')' : ''}</label><input type="number" className="inp" value={fator} onChange={e => setFator(e.target.value)} placeholder="ex.: 5" /></div>
+        <button className="btn bp" onClick={salvar}>Salvar conversão</button>
+      </div>
+      <div className="tw"><table className="tbl"><thead><tr><th>Embalagem</th><th>Vira</th><th>Fator</th><th></th></tr></thead>
+        <tbody>{lista.map(l => <tr key={l.id}><td>{nome(l.produto_id)}</td><td>{nome(l.insumo_id)}</td><td>1 = {l.fator} {base(l.insumo_id)}</td><td><button className="btn bo bsm" onClick={() => remover(l.id)}>Remover</button></td></tr>)}
+          {!lista.length && <tr><td colSpan={4} style={{ color: 'var(--muted)' }}>Nenhuma conversão cadastrada nesta loja.</td></tr>}</tbody></table></div>
     </div>
   )
 }

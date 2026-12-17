@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo } from 'react'
+import { lojasComControle } from '../../lib/vendaEstoque'
 import { PackageCheck, Upload, ScanLine, Check, AlertTriangle, RefreshCw, Trash2, Boxes, ShieldCheck, Camera, ClipboardCheck } from 'lucide-react'
 import { supabase } from '../../lib/supabase'
 import { useToast } from '../../hooks/useToast'
@@ -76,8 +77,24 @@ interface DestRec { nome: string; fone: string; papel: 'gestor' | 'administrador
 interface CfgAviso { ativo: boolean; pessoas: DestRec[] }
 const sleepMs = (ms: number) => new Promise(r => setTimeout(r, ms))
 
+// ── Avaliação das condições de entrega (sim / não / não se aplica) ──
+const PERGUNTAS_COND: { k: string; q: string; ruimSe: 'nao' | 'sim' }[] = [
+  { k: 'boas_condicoes', q: 'A mercadoria chegou em boas condições?', ruimSe: 'nao' },
+  { k: 'embalagens_intactas', q: 'As embalagens estavam intactas?', ruimSe: 'nao' },
+  { k: 'temperatura_ok', q: 'Os congelados chegaram na temperatura adequada?', ruimSe: 'nao' },
+  { k: 'refrigerados_ok', q: 'Os refrigerados chegaram conservados?', ruimSe: 'nao' },
+  { k: 'avarias', q: 'Havia produtos amassados, violados ou danificados?', ruimSe: 'sim' },
+  { k: 'atraso', q: 'Houve atraso na entrega?', ruimSe: 'sim' },
+  { k: 'quantidade_conforme', q: 'A quantidade estava de acordo com a nota?', ruimSe: 'nao' },
+  { k: 'qualidade_ok', q: 'A qualidade estava dentro do padrão esperado?', ruimSe: 'nao' },
+]
+
 export default function RecebimentoPage() {
   const { toast } = useToast()
+  const [lojasControle, setLojasControle] = useState<Set<string>>(new Set())
+  const [cond, setCond] = useState<Record<string, '' | 'sim' | 'nao' | 'na'>>({})
+  const [condObs, setCondObs] = useState('')
+  useEffect(() => { lojasComControle().then(setLojasControle) }, [])
   const { user } = useAuth()
   const { lojas: lojasCtx } = useLoja()
   const LOJAS = useMemo(() => Array.from(new Set([...LOJAS_BASE, ...(lojasCtx || []).filter(l => l && l !== 'Todas as Lojas')])), [lojasCtx])
@@ -371,6 +388,7 @@ export default function RecebimentoPage() {
     if (!anexo?.url) { toast('Anexe o documento fiscal (NF/recibo) — é obrigatório para dar entrada.', 'error'); return }
     if (!conferente.trim()) { toast('Informe o nome do conferente.', 'error'); return }
     if (!assinatura.trim()) { toast('Assine digitando seu nome para confirmar.', 'error'); return }
+    if (lojasControle.has(loja) && PERGUNTAS_COND.some(p => !cond[p.k])) { toast('Responda a avaliação das condições de entrega (sim, não ou não se aplica) antes de confirmar.', 'error'); return }
     setBusy('confirm')
     try {
       const p_estoque = darEntrada
@@ -392,6 +410,14 @@ export default function RecebimentoPage() {
         p_observacao: [obsGeral, analise.incompleto && obsComprador ? '[RECEBIMENTO INCOMPLETO — obs. ao comprador]\n' + obsComprador : ''].filter(Boolean).join('\n\n') || null,
       })
       if (error || !data?.ok) { toast('Erro ao confirmar: ' + (error?.message || 'tente novamente'), 'error'); setBusy(''); return }
+      // Condições de entrega: complementar (não desfaz o recebimento se falhar)
+      try {
+        if (PERGUNTAS_COND.some(p => cond[p.k])) {
+          const pc: Record<string, unknown> = { observacao: condObs || null, respondido_por: conferente.trim() }
+          PERGUNTAS_COND.forEach(p => { pc[p.k] = cond[p.k] === 'sim' ? true : cond[p.k] === 'nao' ? false : null })
+          await sb.rpc('recebimento_registrar_condicoes', { p_rec: data.recebimento_id, p_cond: pc })
+        }
+      } catch (e) { console.error('condições de entrega', e) }
       // Arquivo digital: guarda cada documento (NF principal + adicionais) individualmente e liga as RNCs abertas na conferência.
       // Complementar — se falhar, o recebimento já está confirmado e não é desfeito.
       try {
@@ -413,7 +439,7 @@ export default function RecebimentoPage() {
         toast(`Recebimento registrado com ${data.retidos} item(ns) retido(s) por divergência — aguardando aprovação. ⏳${baixaMsg}`)
       else
         toast(`Recebimento confirmado! Despesa nº ${data.prestacao} · ABC atualizada${data.estoque ? ` · ${data.estoque} no estoque 📦` : ''}${baixaMsg} ✅`)
-      setFile(null); setAnexo(null); setCab(null); setItens([]); setEstoqueRows([]); setDesvios({}); setDesvioOpen(new Set()); setObsGeral(''); setObsCompradorTxt(null); setDestOff([]); setDestExtras([]); setAssinatura(''); setPedidoSel(''); setPedidoItens([]); setDocsExtras([]); setRncIds([]); setHistKey(k => k + 1); loadRecs(); loadPedidosAbertos(loja)
+      setFile(null); setAnexo(null); setCab(null); setItens([]); setEstoqueRows([]); setDesvios({}); setDesvioOpen(new Set()); setObsGeral(''); setCond({}); setCondObs(''); setObsCompradorTxt(null); setDestOff([]); setDestExtras([]); setAssinatura(''); setPedidoSel(''); setPedidoItens([]); setDocsExtras([]); setRncIds([]); setHistKey(k => k + 1); loadRecs(); loadPedidosAbertos(loja)
     } catch (e: any) { toast('Falha ao confirmar: ' + (e?.message || ''), 'error') }
     setBusy('')
   }
@@ -703,6 +729,27 @@ export default function RecebimentoPage() {
           </div>
         )}
 
+        {/* avaliação das condições de entrega */}
+        <div style={{ marginTop: 18, borderTop: '1px dashed #e5e7eb', paddingTop: 14 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, marginBottom: 6 }}>Avaliação das condições de entrega{lojasControle.has(loja) ? <span style={{ color: '#b91c1c', fontWeight: 600 }}> · obrigatória nesta loja</span> : <span style={{ color: '#9ca3af', fontWeight: 500 }}> · opcional</span>}</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px,1fr))', gap: 6 }}>
+            {PERGUNTAS_COND.map(p => {
+              const v = cond[p.k] || ''
+              const ruim = v && v !== 'na' && v === p.ruimSe
+              return (
+                <div key={p.k} style={{ display: 'flex', alignItems: 'center', gap: 8, background: ruim ? '#fef2f2' : '#f9fafb', border: '1px solid ' + (ruim ? '#fecaca' : '#eee'), borderRadius: 8, padding: '6px 10px', fontSize: 12.5 }}>
+                  <span style={{ flex: 1 }}>{p.q}</span>
+                  {(['sim', 'nao', 'na'] as const).map(o => (
+                    <button key={o} onClick={() => setCond(c => ({ ...c, [p.k]: o }))} style={{ border: '1px solid ' + (v === o ? '#6B1212' : '#d1d5db'), background: v === o ? '#6B1212' : '#fff', color: v === o ? '#fff' : '#374151', borderRadius: 6, padding: '2px 9px', cursor: 'pointer', fontSize: 11.5 }}>{o === 'sim' ? 'Sim' : o === 'nao' ? 'Não' : 'N/A'}</button>
+                  ))}
+                </div>
+              )
+            })}
+          </div>
+          <input style={{ ...inp, marginTop: 8 }} value={condObs} onChange={e => setCondObs(e.target.value)} placeholder="Observação sobre as condições (fotos e vídeos: anexe no desvio do item)" />
+          {PERGUNTAS_COND.some(p => cond[p.k] && cond[p.k] !== 'na' && cond[p.k] === p.ruimSe) && <div style={{ fontSize: 12, color: '#b91c1c', marginTop: 6 }}>Há condições ruins informadas: registre o desvio do item com foto para o fornecedor ser acionado.</div>}
+        </div>
+
         {/* observação geral + conferente */}
         <div style={{ marginTop: 18, borderTop: '1px dashed #e5e7eb', paddingTop: 14, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px,1fr))', gap: 14 }}>
           <div>
@@ -750,6 +797,47 @@ export default function RecebimentoPage() {
               </div>) })}
         </div>
       </div>
+      <DesempenhoFornecedores loja={loja} />
+    </div>
+  )
+}
+
+function DesempenhoFornecedores({ loja }: { loja: string }) {
+  const [aberto, setAberto] = useState(false)
+  const [dias, setDias] = useState(90)
+  const [rows, setRows] = useState<any[]>([])
+  const [erro, setErro] = useState('')
+  const [todas, setTodas] = useState(false)
+  useEffect(() => {
+    if (!aberto) return
+    setErro('')
+    ;(sb as any).rpc('fornecedor_desempenho', { p_loja: todas ? null : loja, p_dias: dias }).then(({ data, error }: any) => { if (error) { setErro(error.message); setRows([]) } else setRows(data || []) })
+  }, [aberto, dias, loja, todas])
+  const cor = (n: number) => (n >= 90 ? '#15803d' : n >= 70 ? '#b45309' : '#b91c1c')
+  return (
+    <div style={{ background: '#fff', border: '1px solid #eee', borderRadius: 12, padding: 14, marginTop: 14 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 14 }}>Desempenho de fornecedores</b>
+        <span style={{ fontSize: 12, color: '#9ca3af' }}>nota = 100 − divergências − condições ruins − atrasos</span>
+        <button onClick={() => setAberto(v => !v)} style={{ marginLeft: 'auto', border: '1px solid #d1d5db', background: '#fff', borderRadius: 8, padding: '4px 12px', cursor: 'pointer', fontSize: 12.5 }}>{aberto ? 'Ocultar' : 'Ver ranking'}</button>
+      </div>
+      {aberto && (
+        <div style={{ marginTop: 10 }}>
+          <div style={{ display: 'flex', gap: 8, marginBottom: 8, fontSize: 12.5, alignItems: 'center' }}>
+            <select value={dias} onChange={e => setDias(Number(e.target.value))} style={{ border: '1px solid #d1d5db', borderRadius: 6, padding: '3px 6px' }}><option value={30}>30 dias</option><option value={90}>90 dias</option><option value={180}>180 dias</option><option value={365}>12 meses</option></select>
+            <label><input type="checkbox" checked={todas} onChange={e => setTodas(e.target.checked)} /> todas as lojas</label>
+          </div>
+          {erro && <div style={{ color: '#b91c1c', fontSize: 12.5 }}>Sem permissão ou erro: {erro}</div>}
+          <div style={{ overflowX: 'auto' }}>
+            <table style={{ width: '100%', fontSize: 12.5, borderCollapse: 'collapse', minWidth: 640 }}>
+              <thead><tr style={{ textAlign: 'left', color: '#6b7280' }}><th style={{ padding: 6 }}>Fornecedor</th><th>Entregas</th><th>Valor</th><th>Com divergência</th><th>Graves</th><th>Condições ruins</th><th>Atrasos</th><th>Nota</th></tr></thead>
+              <tbody>{rows.map(r => <tr key={r.fornecedor} style={{ borderTop: '1px solid #f1f1f1' }}><td style={{ padding: 6, fontWeight: 600 }}>{r.fornecedor}</td><td>{r.entregas}</td><td>{fmt(r.valor)}</td><td>{r.com_ocorrencia}</td><td>{r.ocorrencias_graves}</td><td>{r.condicoes_ruins}</td><td>{r.atrasos}</td><td style={{ fontWeight: 800, color: cor(Number(r.nota)) }}>{r.nota}</td></tr>)}
+              {!rows.length && !erro && <tr><td colSpan={8} style={{ padding: 14, textAlign: 'center', color: '#9ca3af' }}>Nenhum recebimento no período.</td></tr>}</tbody>
+            </table>
+          </div>
+          <div style={{ fontSize: 11.5, color: '#9ca3af', marginTop: 6 }}>Condições ruins e atrasos vêm da avaliação de entrega, que começa a valer a partir de agora. Só gestor, admin e super admin veem este ranking.</div>
+        </div>
+      )}
     </div>
   )
 }

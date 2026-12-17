@@ -9,6 +9,7 @@ import { useTheme } from '../../contexts/ThemeContext'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLoja } from '../../contexts/LojaContext'
 import { fetchProdutos, insertVenda, fetchVendas } from '../../lib/db'
+import { motivoBloqueioVenda } from '../../lib/vendaEstoque'
 import type { Venda } from '../../lib/db'
 import type { Produto } from '../../types/database'
 
@@ -178,6 +179,8 @@ export default function PdvPage() {
   // ── Finalizar venda — salva no Supabase ───────────────────
   const finalizarVenda = async () => {
     if (carrinho.length === 0) return
+    const bloqueio = await motivoBloqueioVenda(lojaReal, carrinho.map(i => ({ nome: i.nome, qtd: i.quantidade })))
+    if (bloqueio) { window.alert(bloqueio); return }
     const valorRecebido = parseFloat(pgtoForm.valorRecebido.replace(',', '.')) || totalCarrinho
     const troco = Math.max(0, valorRecebido - totalCarrinho)
     setSalvando(true)

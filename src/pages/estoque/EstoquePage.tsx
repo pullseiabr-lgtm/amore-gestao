@@ -1,6 +1,8 @@
 import { useState, useEffect, useCallback, useMemo, memo } from 'react'
+import { lojasComControle, MSG_ENTRADA_SO_RECEBIMENTO } from '../../lib/vendaEstoque'
 import { useDebounce } from '../../hooks/useDebounce'
 import { Search, Package, TrendingDown, History, ArrowLeftRight, ClipboardList, Download, Plus, ChevronRight, CheckCircle, XCircle, Calculator, Loader, Trash2, AlertTriangle, Mail, MessageCircle, Bell, BarChart2, RefreshCw, TrendingUp, User } from 'lucide-react'
+import { supabase } from '../../lib/supabase'
 import { useAuth } from '../../contexts/AuthContext'
 import { useLoja } from '../../contexts/LojaContext'
 import { useToast } from '../../hooks/useToast'
@@ -16,6 +18,20 @@ import {
 import type { EstoqueProduto, EstoqueMovimentacao, EstoqueContagem, EstoqueContagemItem, NivelStatus, EstoquePerda, PerdaTipo, EstoqueProdutoLog } from '../../types/database'
 
 // ── helpers ────────────────────────────────────────────────
+const FINALIDADES = [
+  { v: 'consumo_interno', l: 'Consumo interno (refeição de colaboradores, uso operacional)' },
+  { v: 'producao', l: 'Produção' },
+  { v: 'desperdicio', l: 'Desperdício (vencido, queimado, deteriorado)' },
+  { v: 'perda_beneficiamento', l: 'Perda de beneficiamento (aparas, limpeza, descongelamento)' },
+  { v: 'transferencia', l: 'Transferência' },
+  { v: 'desvio_ajuste', l: 'Desvio ou ajuste (exige foto)' },
+]
+const TIPOS_ENTRADA_MANUAL = [
+  { v: 'saldo_inicial', l: 'Saldo inicial' },
+  { v: 'ajuste_inventario', l: 'Ajuste de inventário' },
+  { v: 'bonificacao', l: 'Bonificação ou doação' },
+  { v: 'correcao_lancamento', l: 'Correção de lançamento' },
+]
 
 function nivelStatus(p: EstoqueProduto): NivelStatus {
   if (p.nivel_atual <= 0 || p.nivel_atual < p.nivel_minimo) return 'Crítico'
@@ -182,6 +198,9 @@ function TabLista({ loja }: { loja: string }) {
         return d.nivel_atual !== p.nivel_atual || d.nivel_minimo !== p.nivel_minimo ||
                d.nivel_ideal !== p.nivel_ideal || d.preco_unitario !== p.preco_unitario
       })
+      const ctrl = await lojasComControle()
+      const aumentos = modificados.filter(p => ctrl.has(p.loja) && bulkData[p.id].nivel_atual > p.nivel_atual)
+      if (aumentos.length) { toast(MSG_ENTRADA_SO_RECEBIMENTO + ' (' + aumentos.length + ' item(ns) com aumento de saldo)', 'error'); setBulkSaving(false); return }
       await Promise.all(
         modificados.map(p => updateEstoqueProduto(p.id, bulkData[p.id]))
       )
@@ -783,7 +802,22 @@ function TabMovimentacoes({ loja }: { loja: string }) {
   const [loadingMovs, setLoadingMovs] = useState(false)
   const [showModal, setShowModal] = useState(false)
   const [produtos, setProdutos] = useState<EstoqueProduto[]>([])
-  const [form, setForm] = useState({ produto_id: '', produto_nome: '', tipo: 'entrada' as 'entrada' | 'saida', quantidade: '', motivo: '', setor_destino: '', tipo_saida: '', responsavel: '' })
+  const [form, setForm] = useState({ produto_id: '', produto_nome: '', tipo: 'entrada' as 'entrada' | 'saida', quantidade: '', motivo: '', setor_destino: '', tipo_saida: '', responsavel: '', custo: '' })
+  const [evid, setEvid] = useState('')
+  const [evidBusy, setEvidBusy] = useState(false)
+  const [ctrlLojas, setCtrlLojas] = useState<Set<string>>(new Set())
+  useEffect(() => { lojasComControle().then(setCtrlLojas) }, [])
+  const subirEvidencia = async (f: File) => {
+    setEvidBusy(true)
+    try {
+      const ext = (f.name.split('.').pop() || 'jpg').toLowerCase()
+      const path = `estoque/evidencias/${crypto.randomUUID()}.${ext}`
+      const { error } = await (supabase as any).storage.from('anexos').upload(path, f, { upsert: true, contentType: f.type })
+      if (error) { toast('Erro ao enviar a foto: ' + error.message, 'error'); setEvidBusy(false); return }
+      setEvid(`${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/anexos/${path}`)
+    } catch { toast('Erro ao enviar a foto.', 'error') }
+    setEvidBusy(false)
+  }
   const [saving, setSaving] = useState(false)
 
   const load = useCallback(async () => {
@@ -812,6 +846,27 @@ function TabMovimentacoes({ loja }: { loja: string }) {
 
   const registrar = async () => {
     if (!form.produto_nome || !form.quantidade) return
+    const prodCheck = produtos.find(p => p.id === form.produto_id)
+    const controlada = !!prodCheck && ctrlLojas.has(prodCheck.loja)
+    if (form.tipo === 'entrada' && controlada && prodCheck) {
+      // loja com controle: entrada manual só autorizada por gestor/admin, com tipo e motivo; o servidor valida quem pode
+      if (!form.tipo_saida) { toast('Escolha o tipo da entrada manual.', 'error'); return }
+      if (!form.motivo.trim()) { toast('Informe o motivo da entrada manual.', 'error'); return }
+      setSaving(true)
+      const { error } = await (supabase as any).rpc('estoque_entrada_manual', { p_produto: prodCheck.id, p_qtd: parseFloat(form.quantidade), p_custo: parseFloat(form.custo) || 0, p_tipo: form.tipo_saida, p_motivo: form.motivo })
+      setSaving(false)
+      if (error) { toast(error.message.includes('gestor') ? MSG_ENTRADA_SO_RECEBIMENTO + ' Peça a um gestor para autorizar.' : 'Erro: ' + error.message, 'error'); return }
+      setShowModal(false); setEvid('')
+      setForm({ produto_id: '', produto_nome: '', tipo: 'entrada', quantidade: '', motivo: '', setor_destino: '', tipo_saida: '', responsavel: '', custo: '' })
+      toast('Entrada manual autorizada e registrada.')
+      await load(); return
+    }
+    if (form.tipo === 'saida' && controlada) {
+      if (!form.tipo_saida) { toast('Informe a finalidade da saída.', 'error'); return }
+      if (!form.setor_destino) { toast('Informe a área responsável.', 'error'); return }
+      if (!form.motivo.trim()) { toast('Informe o motivo da saída.', 'error'); return }
+      if (form.tipo_saida === 'desvio_ajuste' && !evid) { toast('Desvio ou ajuste exige foto ou evidência.', 'error'); return }
+    }
     setSaving(true)
     try {
       const prod = produtos.find(p => p.id === form.produto_id)
@@ -819,7 +874,7 @@ function TabMovimentacoes({ loja }: { loja: string }) {
       // Constrói motivo estruturado para saídas
       const motivoParts: string[] = []
       if (form.tipo === 'saida') {
-        if (form.tipo_saida) motivoParts.push(form.tipo_saida)
+        if (form.tipo_saida) motivoParts.push(FINALIDADES.find(f => f.v === form.tipo_saida)?.l.split(' (')[0] || form.tipo_saida)
         if (form.setor_destino) motivoParts.push(`Setor: ${form.setor_destino}`)
         if (form.responsavel) motivoParts.push(`Resp: ${form.responsavel}`)
       }
@@ -833,6 +888,7 @@ function TabMovimentacoes({ loja }: { loja: string }) {
         unidade: prod?.gramatura.replace('(s)', '') || 'un',
         motivo: motivoParts.join(' | ') || null,
         created_by: form.tipo === 'saida' && form.responsavel ? form.responsavel : (user?.name || null),
+        ...(form.tipo === 'saida' ? { finalidade: form.tipo_saida || null, area: form.setor_destino || null, evidencia_url: evid || null } : {}),
       })
       // Atualiza nivel_atual do produto no Supabase
       if (prod && form.produto_id) {
@@ -841,7 +897,8 @@ function TabMovimentacoes({ loja }: { loja: string }) {
         await updateEstoqueProduto(form.produto_id, { nivel_atual: novoNivel })
       }
       setShowModal(false)
-      setForm({ produto_id: '', produto_nome: '', tipo: 'entrada', quantidade: '', motivo: '', setor_destino: '', tipo_saida: '', responsavel: '' })
+      setEvid('')
+      setForm({ produto_id: '', produto_nome: '', tipo: 'entrada', quantidade: '', motivo: '', setor_destino: '', tipo_saida: '', responsavel: '', custo: '' })
       toast('Movimentação registrada!')
       await load()
       if (diaSel) await selecionarDia(diaSel)
@@ -931,7 +988,7 @@ function TabMovimentacoes({ loja }: { loja: string }) {
               </div>
               <div className="g2">
                 <div className="fg"><label className="fl">Tipo</label>
-                  <select className="sel" value={form.tipo} onChange={e => setForm(f => ({ ...f, tipo: e.target.value as 'entrada' | 'saida' }))}>
+                  <select className="sel" value={form.tipo} onChange={e => setForm(f => ({ ...f, tipo: e.target.value as 'entrada' | 'saida', tipo_saida: '' }))}>
                     <option value="entrada">Entrada</option>
                     <option value="saida">Saída</option>
                   </select>
@@ -940,20 +997,24 @@ function TabMovimentacoes({ loja }: { loja: string }) {
                   <input type="number" className="inp" value={form.quantidade} onChange={e => setForm(f => ({ ...f, quantidade: e.target.value }))} />
                 </div>
               </div>
+              {form.tipo === 'entrada' && (() => { const pr = produtos.find(p => p.id === form.produto_id); return pr && ctrlLojas.has(pr.loja) ? (
+                <div style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 8, padding: 10, marginBottom: 10, fontSize: 12.5 }}>
+                  <b>Entrada manual autorizada</b> — esta loja recebe mercadoria pelo Recebimento Inteligente. A entrada manual só vale para gestor/admin, com tipo e motivo, e fica registrada com quem autorizou.
+                  <div className="g2" style={{ marginTop: 8 }}>
+                    <div className="fg"><label className="fl">Tipo da entrada <span className="rq">*</span></label>
+                      <select className="sel" value={form.tipo_saida} onChange={e => setForm(f => ({ ...f, tipo_saida: e.target.value }))}><option value="">Selecione...</option>{TIPOS_ENTRADA_MANUAL.map(t => <option key={t.v} value={t.v}>{t.l}</option>)}</select></div>
+                    <div className="fg"><label className="fl">Custo unitário (R$)</label><input type="number" className="inp" value={form.custo} onChange={e => setForm(f => ({ ...f, custo: e.target.value }))} placeholder="usa o custo atual se vazio" /></div>
+                  </div>
+                </div>) : null })()}
               {/* Campos extras para saída */}
               {form.tipo === 'saida' && (
                 <>
                   <div className="g2">
                     <div className="fg">
-                      <label className="fl">Tipo de saída</label>
+                      <label className="fl">Finalidade da saída</label>
                       <select className="sel" value={form.tipo_saida} onChange={e => setForm(f => ({ ...f, tipo_saida: e.target.value }))}>
                         <option value="">Selecione...</option>
-                        <option value="Consumo interno">Consumo interno</option>
-                        <option value="Produção">Produção</option>
-                        <option value="Transferência">Transferência</option>
-                        <option value="Descarte">Descarte</option>
-                        <option value="Vencimento">Vencimento</option>
-                        <option value="Outros">Outros</option>
+                        {FINALIDADES.map(f => <option key={f.v} value={f.v}>{f.l}</option>)}
                       </select>
                     </div>
                     <div className="fg">
@@ -964,6 +1025,13 @@ function TabMovimentacoes({ loja }: { loja: string }) {
                       </select>
                     </div>
                   </div>
+                  {(form.tipo_saida === 'desvio_ajuste' || form.tipo_saida === 'desperdicio') && (
+                    <div className="fg"><label className="fl">Foto ou evidência {form.tipo_saida === 'desvio_ajuste' ? <span className="rq">*</span> : '(recomendada)'}</label>
+                      <input type="file" accept="image/*,video/*" onChange={e => e.target.files?.[0] && subirEvidencia(e.target.files[0])} />
+                      {evidBusy && <span style={{ fontSize: 11, color: 'var(--muted)' }}> enviando…</span>}
+                      {evid && <span style={{ fontSize: 11, color: 'var(--success)' }}> ✓ anexada</span>}
+                    </div>
+                  )}
                   <div className="fg">
                     <label className="fl"><User size={11} style={{ display:'inline', marginRight:3 }} />Responsável pela retirada</label>
                     <input className="inp" placeholder="Nome de quem retirou..." value={form.responsavel} onChange={e => setForm(f => ({ ...f, responsavel: e.target.value }))} />
