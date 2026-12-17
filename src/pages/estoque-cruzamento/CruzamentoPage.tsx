@@ -95,6 +95,7 @@ export default function CruzamentoPage() {
           </div>
         )}
       </div>
+      <VendasDia loja={loja} data={data} onMudou={carregar} />
       <div style={{ fontSize: 11.5, color: 'var(--muted)', marginTop: 8 }}>
         O consumo teórico é calculado na hora a partir das vendas do dia e das fichas técnicas, então cancelamentos e reenvios do agente corrigem o resultado sozinhos, sem baixa duplicada. Ele não altera o saldo cadastrado: é o "esperado" para comparar com a contagem física.
       </div>
@@ -196,6 +197,93 @@ function Fichas({ loja, usuario }: { loja: string; usuario: string }) {
               <button className="btn bo" onClick={() => setEd(null)}>Cancelar</button>
               <button className="btn bp" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar ficha'}</button>
             </div>
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+// ═════════ Vendas lançadas no dia: data editável com motivo e histórico ═════════
+interface VendaL { id: string; data: string; data_original: string | null; data_ajustada: boolean; produto_nome: string; qtd: number; valor: number; cancelado: boolean; comanda: string | null; tipo: string }
+interface LogL { id: string; produto_nome: string; data_antes: string; data_depois: string; motivo: string; usuario: string; em: string }
+const dmy = (s?: string | null) => { if (!s) return '—'; const p = String(s).slice(0, 10).split('-'); return p.length === 3 ? p[2] + '/' + p[1] + '/' + p[0] : s }
+
+function VendasDia({ loja, data, onMudou }: { loja: string; data: string; onMudou: () => void }) {
+  const { toast } = useToast()
+  const [vendas, setVendas] = useState<VendaL[]>([])
+  const [log, setLog] = useState<LogL[]>([])
+  const [aberto, setAberto] = useState(false)
+  const [verLog, setVerLog] = useState(false)
+  const [ed, setEd] = useState<VendaL | null>(null)
+  const [nova, setNova] = useState('')
+  const [motivo, setMotivo] = useState('')
+  const [salvando, setSalvando] = useState(false)
+
+  const carregar = useCallback(async () => {
+    const { data: v } = await sb.from('takeat_vendas_itens').select('id,data,data_original,data_ajustada,produto_nome,qtd,valor,cancelado,comanda,tipo').eq('loja', loja).eq('data', data).order('produto_nome').limit(1000)
+    setVendas(v || [])
+    const { data: l } = await sb.from('takeat_vendas_log').select('id,produto_nome,data_antes,data_depois,motivo,usuario,em').eq('loja', loja).order('em', { ascending: false }).limit(100)
+    setLog(l || [])
+  }, [loja, data])
+  useEffect(() => { carregar() }, [carregar])
+
+  const abrir = (v: VendaL) => { setEd(v); setNova(v.data); setMotivo('') }
+  const salvar = async () => {
+    if (!ed) return
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(nova)) return toast('Digite a data completa (dia/mês/ano).', 'error')
+    if (nova === ed.data) return toast('A data é a mesma. Nada a alterar.', 'error')
+    if (!motivo.trim()) return toast('Informe o motivo da alteração.', 'error')
+    setSalvando(true)
+    const { error } = await sb.rpc('venda_alterar_data', { p_id: ed.id, p_data: nova, p_motivo: motivo })
+    setSalvando(false)
+    if (error) return toast('Não foi possível alterar: ' + error.message, 'error')
+    toast('Data alterada e registrada no histórico.'); setEd(null); carregar(); onMudou()
+  }
+
+  return (
+    <div style={{ marginTop: 12, background: 'var(--surface, #fff)', border: '1px solid var(--border)', borderRadius: 12, overflow: 'hidden' }}>
+      <div style={{ padding: '10px 15px', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <b style={{ fontSize: 13 }}>Vendas lançadas em {dmy(data)} ({vendas.length})</b>
+        <button className="btn bo bsm" style={{ marginLeft: 'auto' }} onClick={() => setAberto(v => !v)}>{aberto ? 'Ocultar' : 'Ver e corrigir datas'}</button>
+        <button className="btn bo bsm" onClick={() => setVerLog(v => !v)}>Histórico de alterações ({log.length})</button>
+      </div>
+      {aberto && (
+        <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)' }}>
+          <table className="tbl"><thead><tr><th>Produto</th><th>Qtd</th><th>Valor</th><th>Comanda</th><th>Data</th><th></th></tr></thead>
+            <tbody>
+              {vendas.map(v => (
+                <tr key={v.id} style={v.cancelado ? { opacity: .5 } : undefined}>
+                  <td>{v.produto_nome}{v.tipo === 'complemento' ? <span style={{ fontSize: 10, color: 'var(--muted)', marginLeft: 4 }}>adicional</span> : null}{v.cancelado ? <span style={{ fontSize: 10, color: '#b91c1c', marginLeft: 4 }}>cancelado</span> : null}</td>
+                  <td>{q3(v.qtd)}</td><td>{brl(v.valor)}</td><td>{v.comanda || '—'}</td>
+                  <td>{dmy(v.data)}{v.data_ajustada ? <span style={{ fontSize: 10, color: '#b45309', marginLeft: 4 }}>alterada (era {dmy(v.data_original)})</span> : null}</td>
+                  <td><button className="btn bo bsm" onClick={() => abrir(v)}>Alterar data</button></td>
+                </tr>
+              ))}
+              {!vendas.length && <tr><td colSpan={6} style={{ textAlign: 'center', padding: 18, color: 'var(--muted)' }}>Nenhuma venda coletada neste dia.</td></tr>}
+            </tbody></table>
+        </div>
+      )}
+      {verLog && (
+        <div style={{ overflowX: 'auto', borderTop: '1px solid var(--border)' }}>
+          <table className="tbl"><thead><tr><th>Quando</th><th>Quem</th><th>Produto</th><th>De</th><th>Para</th><th>Motivo</th></tr></thead>
+            <tbody>
+              {log.map(l => <tr key={l.id}><td>{new Date(l.em).toLocaleString('pt-BR')}</td><td>{l.usuario}</td><td>{l.produto_nome}</td><td>{dmy(l.data_antes)}</td><td>{dmy(l.data_depois)}</td><td>{l.motivo}</td></tr>)}
+              {!log.length && <tr><td colSpan={6} style={{ textAlign: 'center', padding: 18, color: 'var(--muted)' }}>Nenhuma alteração registrada.</td></tr>}
+            </tbody></table>
+        </div>
+      )}
+      {ed && (
+        <div className="ov open" onClick={() => setEd(null)}>
+          <div className="modal" style={{ maxWidth: 440 }} onClick={e => e.stopPropagation()}>
+            <div className="mhd"><span className="mtt">Alterar data da venda</span><button className="mx" onClick={() => setEd(null)}>✕</button></div>
+            <div className="mbd">
+              <div style={{ fontSize: 13, marginBottom: 8 }}><b>{ed.produto_nome}</b> · {q3(ed.qtd)} un · {brl(ed.valor)}<br />Data atual: {dmy(ed.data)}</div>
+              <div className="fg"><label className="fl">Nova data (digite ou escolha) <span className="rq">*</span></label><input type="date" className="inp" value={nova} onChange={e => setNova(e.target.value)} /></div>
+              <div className="fg"><label className="fl">Motivo da alteração <span className="rq">*</span></label><input className="inp" value={motivo} onChange={e => setMotivo(e.target.value)} placeholder="Ex.: lançada no dia errado pelo caixa" /></div>
+              <div style={{ fontSize: 11.5, color: 'var(--muted)' }}>A alteração fica registrada com quem fez, quando e o motivo. Se o agente do Takeat reenviar este item, a data corrigida é mantida.</div>
+            </div>
+            <div className="mft"><button className="btn bo" onClick={() => setEd(null)}>Cancelar</button><button className="btn bp" disabled={salvando} onClick={salvar}>{salvando ? 'Salvando…' : 'Salvar alteração'}</button></div>
           </div>
         </div>
       )}
